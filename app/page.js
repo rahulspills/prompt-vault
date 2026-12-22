@@ -1,6 +1,8 @@
 'use client';
 import { useEffect, useState } from 'react';
 
+const emptyForm = { type:'image', title:'', prompt_text:'', tool:'Gemini', tags:'', rating:5, video_url:'' };
+
 export default function Home() {
   const [passcode, setPasscode] = useState('');
   const [unlocked, setUnlocked] = useState(false);
@@ -8,74 +10,121 @@ export default function Home() {
   const [tab, setTab] = useState('all');
   const [search, setSearch] = useState('');
   const [msg, setMsg] = useState('');
-  const [form, setForm] = useState({ type:'image', title:'', prompt_text:'', tool:'Gemini', tags:'', rating:5, video_url:'' });
-  const [file, setFile] = useState(null);
+  const [showAdd, setShowAdd] = useState(false);
+  const [selected, setSelected] = useState(null);
+  const [editing, setEditing] = useState(false);
+  const [form, setForm] = useState(emptyForm);
+  const [files, setFiles] = useState([]);
+  const [existingImages, setExistingImages] = useState([]);
 
   const headers = () => ({ 'x-vault-passcode': sessionStorage.getItem('passcode') || '' });
+  const getImages = (p) => p.image_urls?.length ? p.image_urls : (p.result_image_url ? [p.result_image_url] : []);
 
   async function load() {
     try {
       setMsg('Checking...');
       const res = await fetch('/api/prompts', { headers: headers() });
       const text = await res.text();
-      setMsg('Error ' + res.status + ': ' + text.slice(0, 200));
       const data = JSON.parse(text);
-      if (!res.ok) { setUnlocked(false); return; }
-      setPrompts(data);
-      setMsg('');
-      setUnlocked(true);
-    } catch (err) {
-      setMsg('Failed: ' + err.message);
-      setUnlocked(false);
-    }
+      if (!res.ok) { setMsg('Error ' + res.status + ': ' + (data.error || text)); setUnlocked(false); return; }
+      setPrompts(data); setMsg(''); setUnlocked(true);
+      if (selected) setSelected(data.find(p => p.id === selected.id) || null);
+    } catch (err) { setMsg('Failed: ' + err.message); setUnlocked(false); }
   }
 
   useEffect(() => { if (sessionStorage.getItem('passcode')) load(); }, []);
 
-  async function unlock(e) {
-    e.preventDefault();
-    sessionStorage.setItem('passcode', passcode);
-    load();
+  function unlock(e) { e.preventDefault(); sessionStorage.setItem('passcode', passcode); load(); }
+
+  async function uploadFiles(fileList) {
+    const urls = [];
+    for (const file of fileList) {
+      const fd = new FormData(); fd.append('file', file);
+      const up = await fetch('/api/upload', { method:'POST', headers: headers(), body: fd });
+      const data = await up.json();
+      if (!up.ok) throw new Error(data.error);
+      urls.push(data.url);
+    }
+    return urls;
   }
 
   async function save(e) {
     e.preventDefault();
-    setMsg('Saving...');
-    let imageUrl = null;
-    if (file) {
-      const fd = new FormData();
-      fd.append('file', file);
-      const up = await fetch('/api/upload', { method:'POST', headers: headers(), body: fd });
-      const upData = await up.json();
-      if (!up.ok) { setMsg(upData.error); return; }
-      imageUrl = upData.url;
-    }
-    const res = await fetch('/api/prompts', {
-      method:'POST',
-      headers:{ ...headers(), 'Content-Type':'application/json' },
-      body: JSON.stringify({ ...form, rating:Number(form.rating), tags: form.tags.split(',').map(t=>t.trim()).filter(Boolean), result_image_url:imageUrl })
-    });
-    const data = await res.json();
-    if (!res.ok) { setMsg(data.error); return; }
-    setMsg('Saved');
-    setForm({ type:'image', title:'', prompt_text:'', tool:'Gemini', tags:'', rating:5, video_url:'' });
-    setFile(null);
-    load();
+    try {
+      const total = existingImages.length + files.length;
+      if (total > 5) { setMsg('Maximum 5 images per card'); return; }
+      setMsg(editing ? 'Updating...' : 'Saving...');
+      const uploaded = await uploadFiles(files);
+      const image_urls = [...existingImages, ...uploaded].slice(0,5);
+      const url = editing ? '/api/prompts/' + selected.id : '/api/prompts';
+      const res = await fetch(url, {
+        method: editing ? 'PUT' : 'POST',
+        headers:{ ...headers(), 'Content-Type':'application/json' },
+        body: JSON.stringify({ ...form, rating:Number(form.rating), tags: form.tags.split(',').map(t=>t.trim()).filter(Boolean), image_urls })
+      });
+      const data = await res.json();
+      if (!res.ok) { setMsg(data.error); return; }
+      setMsg(editing ? 'Updated' : 'Saved');
+      setForm(emptyForm); setFiles([]); setExistingImages([]);
+      setShowAdd(false); setEditing(false); setSelected(data);
+      load();
+    } catch (err) { setMsg(err.message); }
+  }
+
+  function startEdit(p) {
+    setSelected(p); setEditing(true); setShowAdd(false);
+    setForm({ type:p.type, title:p.title, prompt_text:p.prompt_text, tool:p.tool||'', tags:(p.tags||[]).join(', '), rating:p.rating||5, video_url:p.video_url||'' });
+    setExistingImages(getImages(p)); setFiles([]);
+  }
+
+  function startAdd() {
+    setEditing(false); setSelected(null); setForm(emptyForm); setExistingImages([]); setFiles([]); setShowAdd(!showAdd);
   }
 
   async function remove(id) {
-    if (!confirm('Delete this prompt?')) return;
+    if (!confirm('Delete this prompt and its images?')) return;
     await fetch('/api/prompts/' + id, { method:'DELETE', headers: headers() });
-    load();
+    setSelected(null); load();
   }
+
+  const promptForm = (
+    <form onSubmit={save} style={{display:'grid', gap:10, background:'#17171d', padding:16, borderRadius:16, margin:'16px 0'}}>
+      <h2 style={{margin:0}}>{editing ? 'Edit Prompt' : 'Add Prompt'}</h2>
+      <select value={form.type} onChange={e=>setForm({...form,type:e.target.value})}>
+        <option value="image">Image</option><option value="video">Video</option>
+        <option value="chat">Chat</option><option value="other">Other</option>
+      </select>
+      <input required placeholder="Title" value={form.title} onChange={e=>setForm({...form,title:e.target.value})} />
+      <textarea required rows="6" placeholder="Paste prompt here" value={form.prompt_text} onChange={e=>setForm({...form,prompt_text:e.target.value})} />
+      <input placeholder="Tool: Gemini / Veo / ChatGPT" value={form.tool} onChange={e=>setForm({...form,tool:e.target.value})} />
+      <input placeholder="Tags: product, studio, instagram" value={form.tags} onChange={e=>setForm({...form,tags:e.target.value})} />
+      <input placeholder="Video link optional" value={form.video_url} onChange={e=>setForm({...form,video_url:e.target.value})} />
+      {existingImages.length > 0 && (
+        <div style={{display:'flex', gap:8, flexWrap:'wrap'}}>
+          {existingImages.map((url,i) => (
+            <div key={url} style={{position:'relative'}}>
+              <img src={url} style={{width:90, height:90, objectFit:'cover', borderRadius:10}} />
+              <button type="button" onClick={()=>setExistingImages(existingImages.filter((_,x)=>x!==i))}
+                style={{position:'absolute', top:4, right:4, padding:'2px 8px'}}>x</button>
+            </div>
+          ))}
+        </div>
+      )}
+      <label>Images, total maximum 5. Selected: {existingImages.length + files.length}/5
+        <input type="file" accept="image/*" multiple onChange={e=>setFiles(Array.from(e.target.files).slice(0,5))} />
+      </label>
+      <button>{editing ? 'Update Prompt' : 'Save Prompt'}</button>
+      <button type="button" onClick={()=>{setShowAdd(false); setEditing(false);}} style={{background:'#333', color:'#fff'}}>Cancel</button>
+      <p>{msg}</p>
+    </form>
+  );
 
   if (!unlocked) return (
     <main style={{maxWidth:380, margin:'80px auto', padding:20}}>
       <h1>My Prompt Vault</h1>
       <form onSubmit={unlock} style={{display:'grid', gap:12}}>
         <input type="password" placeholder="Secret passcode" value={passcode} onChange={e=>setPasscode(e.target.value)} />
-        <button>Unlock</button>
-        <p>{msg}</p>
+        <button>Unlock</button><p>{msg}</p>
       </form>
     </main>
   );
@@ -87,48 +136,60 @@ export default function Home() {
 
   return (
     <main style={{maxWidth:1100, margin:'0 auto', padding:20}}>
-      <h1>My Prompt Vault</h1>
+      <div style={{display:'flex', justifyContent:'space-between', alignItems:'center', gap:12}}>
+        <h1>My Prompt Vault</h1>
+        <button onClick={startAdd}>+ Add Prompt</button>
+      </div>
 
-      <div style={{display:'flex', gap:8, flexWrap:'wrap', margin:'16px 0'}}>
+      <div style={{display:'flex', gap:8, flexWrap:'wrap', margin:'12px 0'}}>
         {['all','image','video','chat','other'].map(t => (
           <button key={t} onClick={()=>setTab(t)} style={{opacity: tab===t ? 1 : 0.5}}>{t}</button>
         ))}
       </div>
-
       <input placeholder="Search title, tag, tool..." value={search} onChange={e=>setSearch(e.target.value)} />
+      {msg && <p>{msg}</p>}
+      {showAdd && promptForm}
 
-      <form onSubmit={save} style={{display:'grid', gap:10, background:'#17171d', padding:16, borderRadius:16, margin:'20px 0'}}>
-        <h2 style={{margin:0}}>Add Prompt</h2>
-        <select value={form.type} onChange={e=>setForm({...form,type:e.target.value})}>
-          <option value="image">Image</option><option value="video">Video</option>
-          <option value="chat">Chat</option><option value="other">Other</option>
-        </select>
-        <input required placeholder="Title: Product - Premium Studio" value={form.title} onChange={e=>setForm({...form,title:e.target.value})} />
-        <textarea required rows="5" placeholder="Paste prompt here" value={form.prompt_text} onChange={e=>setForm({...form,prompt_text:e.target.value})} />
-        <input placeholder="Tool: Gemini / Veo / ChatGPT" value={form.tool} onChange={e=>setForm({...form,tool:e.target.value})} />
-        <input placeholder="Tags comma separated: product, studio, instagram" value={form.tags} onChange={e=>setForm({...form,tags:e.target.value})} />
-        <input placeholder="Video link (only for video, optional)" value={form.video_url} onChange={e=>setForm({...form,video_url:e.target.value})} />
-        <label>Result image <input type="file" accept="image/*" onChange={e=>setFile(e.target.files[0])} /></label>
-        <button>Save Prompt</button>
-        <p>{msg}</p>
-      </form>
+      {selected && !editing && (
+        <section style={{background:'#17171d', borderRadius:18, padding:18, margin:'20px 0', display:'grid', gap:14}}>
+          <div style={{display:'flex', justifyContent:'space-between', gap:12}}>
+            <h2 style={{margin:0}}>{selected.title}</h2>
+            <button onClick={()=>setSelected(null)} style={{background:'#333', color:'#fff'}}>Close</button>
+          </div>
+          <small>{selected.type} • {selected.tool} • {(selected.tags||[]).join(', ')}</small>
+          {getImages(selected).length > 0 && (
+            <div style={{display:'grid', gridTemplateColumns:'repeat(auto-fill,minmax(180px,1fr))', gap:10}}>
+              {getImages(selected).map(url => <img key={url} src={url} style={{width:'100%', height:240, objectFit:'cover', borderRadius:14}} />)}
+            </div>
+          )}
+          <div style={{background:'#fff3c4', color:'#111', border:'2px solid #ffd43b', borderRadius:14, padding:16}}>
+            <b>Prompt</b>
+            <p style={{whiteSpace:'pre-wrap', lineHeight:1.6}}>{selected.prompt_text}</p>
+          </div>
+          {selected.video_url && <a href={selected.video_url} target="_blank" style={{color:'#8ab4ff'}}>Open video</a>}
+          <div style={{display:'flex', gap:8, flexWrap:'wrap'}}>
+            <button onClick={()=>navigator.clipboard.writeText(selected.prompt_text)}>Copy Prompt</button>
+            <button onClick={()=>startEdit(selected)}>Edit</button>
+            <button onClick={()=>remove(selected.id)} style={{background:'#5a1f1f', color:'#fff'}}>Delete</button>
+          </div>
+        </section>
+      )}
+      {editing && promptForm}
 
-      <div style={{display:'grid', gridTemplateColumns:'repeat(auto-fill,minmax(240px,1fr))', gap:16}}>
+      <div style={{display:'grid', gridTemplateColumns:'repeat(auto-fill,minmax(240px,1fr))', gap:16, marginTop:20}}>
         {filtered.map(p => (
-          <article key={p.id} style={{background:'#17171d', borderRadius:16, overflow:'hidden'}}>
-            {p.result_image_url && <img src={p.result_image_url} style={{width:'100%', height:220, objectFit:'cover'}} />}
+          <article key={p.id} onClick={()=>{setSelected(p); setEditing(false); window.scrollTo({top:0, behavior:'smooth'});}}
+            style={{background:'#17171d', borderRadius:16, overflow:'hidden', cursor:'pointer'}}>
+            {getImages(p)[0] && <img src={getImages(p)[0]} style={{width:'100%', height:220, objectFit:'cover'}} />}
             <div style={{padding:14, display:'grid', gap:8}}>
               <b>{p.title}</b>
-              <small>{p.type} • {p.tool} • {(p.tags||[]).join(', ')}</small>
-              <p style={{whiteSpace:'pre-wrap', fontSize:14}}>{p.prompt_text}</p>
-              {p.video_url && <a href={p.video_url} target="_blank" style={{color:'#8ab4ff'}}>Open video</a>}
-              <button onClick={()=>navigator.clipboard.writeText(p.prompt_text)}>Copy Prompt</button>
-              <button onClick={()=>remove(p.id)} style={{background:'#333', color:'#fff'}}>Delete</button>
+              <small>{p.type} • {p.tool} • {getImages(p).length} image(s)</small>
+              <small>{(p.tags||[]).join(', ')}</small>
             </div>
           </article>
         ))}
       </div>
-      {filtered.length===0 && <p>No prompts yet. Add your first one above.</p>}
+      {filtered.length===0 && <p>No prompts yet. Click + Add Prompt.</p>}
     </main>
   );
 }
