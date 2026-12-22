@@ -15,8 +15,9 @@ export default function Home() {
 
   async function load() {
     const res = await fetch('/api/prompts', { headers: headers() });
-    if (!res.ok) { setMsg('Wrong passcode'); setUnlocked(false); return; }
-    setPrompts(await res.json());
+    const data = await res.json();
+    if (!res.ok) { setMsg('Error ' + res.status + ': ' + (data.error || 'unknown')); setUnlocked(false); return; }
+    setPrompts(data);
     setUnlocked(true);
   }
 
