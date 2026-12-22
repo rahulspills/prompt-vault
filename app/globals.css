@@ -1,0 +1,5 @@
+* { box-sizing: border-box; }
+body { margin:0; font-family: Arial, sans-serif; background:#0f0f12; color:#fff; }
+input, textarea, select, button { font: inherit; }
+input, textarea, select { width:100%; padding:11px; border-radius:10px; border:1px solid #333; background:#1a1a20; color:#fff; }
+button { padding:11px 16px; border:0; border-radius:10px; background:#fff; color:#000; cursor:pointer; font-weight:700; }
