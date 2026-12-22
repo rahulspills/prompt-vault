@@ -14,11 +14,20 @@ export default function Home() {
   const headers = () => ({ 'x-vault-passcode': sessionStorage.getItem('passcode') || '' });
 
   async function load() {
-    const res = await fetch('/api/prompts', { headers: headers() });
-    const data = await res.json();
-    if (!res.ok) { setMsg('Error ' + res.status + ': ' + (data.error || 'unknown')); setUnlocked(false); return; }
-    setPrompts(data);
-    setUnlocked(true);
+    try {
+      setMsg('Checking...');
+      const res = await fetch('/api/prompts', { headers: headers() });
+      const text = await res.text();
+      setMsg('Error ' + res.status + ': ' + text.slice(0, 200));
+      const data = JSON.parse(text);
+      if (!res.ok) { setUnlocked(false); return; }
+      setPrompts(data);
+      setMsg('');
+      setUnlocked(true);
+    } catch (err) {
+      setMsg('Failed: ' + err.message);
+      setUnlocked(false);
+    }
   }
 
   useEffect(() => { if (sessionStorage.getItem('passcode')) load(); }, []);
