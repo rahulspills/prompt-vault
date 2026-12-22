@@ -7,7 +7,6 @@ const emptyForm = {
   prompt_text: '',
   tool: 'Gemini',
   tags: '',
-  rating: 5,
   video_url: '',
   is_favorite: false
 };
@@ -25,9 +24,11 @@ export default function Home() {
   const [deleting, setDeleting] = useState(false);
   const [prompts, setPrompts] = useState([]);
   const [tab, setTab] = useState('all');
+  const [sortBy, setSortBy] = useState('newest');
   const [search, setSearch] = useState('');
   const [msg, setMsg] = useState('');
   const [toast, setToast] = useState('');
+  const [copiedId, setCopiedId] = useState(null);
   const [shake, setShake] = useState(false);
   const [showAdd, setShowAdd] = useState(false);
   const [selected, setSelected] = useState(null);
@@ -40,6 +41,7 @@ export default function Home() {
   const [existingImages, setExistingImages] = useState([]);
   const searchRef = useRef(null);
   const toastTimer = useRef(null);
+  const copyTimer = useRef(null);
 
   const headers = () => ({ 'x-vault-passcode': sessionStorage.getItem('passcode') || '' });
   const getImages = (p) =>
@@ -98,7 +100,10 @@ export default function Home() {
 
   useEffect(() => {
     if (sessionStorage.getItem('passcode')) load(true);
-    return () => clearTimeout(toastTimer.current);
+    return () => {
+      clearTimeout(toastTimer.current);
+      clearTimeout(copyTimer.current);
+    };
   }, []);
 
   useEffect(() => {
@@ -128,6 +133,17 @@ export default function Home() {
     e.preventDefault();
     sessionStorage.setItem('passcode', passcode);
     load(true);
+  }
+
+  function lockVault() {
+    sessionStorage.removeItem('passcode');
+    setUnlocked(false);
+    setPasscode('');
+    setPrompts([]);
+    setSelected(null);
+    setShowAdd(false);
+    setEditing(false);
+    showToast('Vault locked');
   }
 
   function handleSelectFiles(e) {
@@ -176,7 +192,7 @@ export default function Home() {
         headers: { ...headers(), 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...form,
-          rating: Number(form.rating),
+          rating: 5,
           tags: form.tags.split(',').map((t) => t.trim()).filter(Boolean),
           image_urls
         })
@@ -213,7 +229,6 @@ export default function Home() {
       prompt_text: p.prompt_text,
       tool: p.tool || '',
       tags: (p.tags || []).join(', '),
-      rating: p.rating || 5,
       video_url: p.video_url || '',
       is_favorite: !!p.is_favorite
     });
@@ -264,7 +279,7 @@ export default function Home() {
         body: JSON.stringify(updated)
       });
       if (!res.ok) throw new Error('Update failed');
-      showToast(updated.is_favorite ? 'Added to favorites' : 'Removed from favorites');
+      showToast(updated.is_favorite ? 'Added to favorites ★' : 'Removed from favorites');
     } catch {
       setPrompts(prevPrompts);
       if (selected?.id === p.id) setSelected(p);
@@ -275,7 +290,6 @@ export default function Home() {
   async function copyPrompt(p) {
     try {
       await navigator.clipboard.writeText(p.prompt_text);
-      showToast('Copied to clipboard');
     } catch {
       const ta = document.createElement('textarea');
       ta.value = p.prompt_text;
@@ -283,8 +297,11 @@ export default function Home() {
       ta.select();
       document.execCommand('copy');
       document.body.removeChild(ta);
-      showToast('Copied to clipboard');
     }
+    setCopiedId(p.id);
+    clearTimeout(copyTimer.current);
+    copyTimer.current = setTimeout(() => setCopiedId(null), 1500);
+    showToast('Copied to clipboard');
   }
 
   function exportBackup() {
@@ -314,13 +331,20 @@ export default function Home() {
     other: prompts.filter((p) => p.type === 'other').length
   };
 
-  const filtered = prompts.filter(
-    (p) =>
-      (tab === 'all' || (tab === 'favorite' ? p.is_favorite : p.type === tab)) &&
-      (p.title + ' ' + p.prompt_text + ' ' + (p.tags || []).join(' ') + ' ' + (p.tool || ''))
-        .toLowerCase()
-        .includes(search.toLowerCase())
-  );
+  const filtered = prompts
+    .filter(
+      (p) =>
+        (tab === 'all' || (tab === 'favorite' ? p.is_favorite : p.type === tab)) &&
+        (p.title + ' ' + p.prompt_text + ' ' + (p.tags || []).join(' ') + ' ' + (p.tool || ''))
+          .toLowerCase()
+          .includes(search.toLowerCase())
+    )
+    .sort((a, b) => {
+      if (sortBy === 'oldest') return new Date(a.created_at || 0) - new Date(b.created_at || 0);
+      if (sortBy === 'az') return (a.title || '').localeCompare(b.title || '');
+      if (sortBy === 'favorites') return Number(b.is_favorite) - Number(a.is_favorite);
+      return new Date(b.created_at || 0) - new Date(a.created_at || 0);
+    });
 
   const formPanel = (
     <div className="overlay" onClick={() => { if (!saving) { setShowAdd(false); setEditing(false); } }}>
@@ -330,7 +354,7 @@ export default function Home() {
           <div className="detail-head">
             <div>
               <h2 className="detail-title">{editing ? 'Edit Prompt' : 'Add Prompt'}</h2>
-              <p className="hint" style={{ marginTop: 4 }}>Save prompt with up to 5 result images.</p>
+              <p className="hint" style={{ marginTop: 3, color: '#222' }}>Save prompt with up to 5 result images.</p>
             </div>
             <button
               type="button"
@@ -388,7 +412,7 @@ export default function Home() {
                 value={form.prompt_text}
                 onChange={(e) => setForm({ ...form, prompt_text: e.target.value })}
               />
-              <p className="hint" style={{ textAlign: 'right', marginTop: 6 }}>{form.prompt_text.length} characters</p>
+              <p className="hint" style={{ textAlign: 'right', marginTop: 5 }}>{form.prompt_text.length} characters</p>
             </div>
 
             <div>
@@ -399,7 +423,7 @@ export default function Home() {
                 value={form.tags}
                 onChange={(e) => setForm({ ...form, tags: e.target.value })}
               />
-              <p className="hint" style={{ marginTop: 5 }}>Separate tags with commas</p>
+              <p className="hint" style={{ marginTop: 4 }}>Separate tags with commas</p>
             </div>
 
             <div>
@@ -426,7 +450,7 @@ export default function Home() {
               <label className="upload-box">
                 <div style={{ fontSize: 26, marginBottom: 4 }}>＋</div>
                 <b>Tap to add images</b>
-                <p className="hint" style={{ marginTop: 4 }}>Up to {Math.max(0, 5 - existingImages.length - files.length)} more allowed</p>
+                <p className="hint" style={{ marginTop: 3 }}>Up to {Math.max(0, 5 - existingImages.length - files.length)} more allowed</p>
                 <input type="file" accept="image/*" multiple hidden onChange={handleSelectFiles} />
               </label>
 
@@ -489,7 +513,7 @@ export default function Home() {
         <form className={'lock-card ' + (shake ? 'shake' : '')} onSubmit={unlock}>
           <div className="lock-icon">🔒</div>
           <h1 className="lock-title">My Prompt Vault</h1>
-          <p className="lock-sub">Your private prompt library.<br />Enter passcode to continue.</p>
+          <p className="lock-sub">Your private prompt library.<br />Enter passcode to jump in.</p>
           <label className="label">Secret passcode</label>
           <input
             className="input"
@@ -500,7 +524,7 @@ export default function Home() {
             onChange={(e) => setPasscode(e.target.value)}
           />
           <button className="btn btn-primary" disabled={loading} style={{ width: '100%', marginTop: 14, minHeight: 48 }}>
-            {loading ? 'Unlocking...' : 'Unlock Vault'}
+            {loading ? 'Unlocking...' : 'Unlock Vault →'}
           </button>
           {msg && <p className="error-text">{msg}</p>}
         </form>
@@ -516,7 +540,7 @@ export default function Home() {
           <div className="logo">
             <div className="logo-mark">P</div>
             <div>
-              <div className="logo-name">My Prompt Vault</div>
+              <div className="logo-name">Prompt Vault</div>
               <div className="logo-sub">{prompts.length} saved prompts</div>
             </div>
           </div>
@@ -530,31 +554,57 @@ export default function Home() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
-            <span className="kbd">/</span>
+            {search ? (
+              <button
+                type="button"
+                className="search-clear"
+                aria-label="Clear search"
+                onClick={() => { setSearch(''); searchRef.current?.focus(); }}
+              >
+                ×
+              </button>
+            ) : (
+              <span className="kbd">/</span>
+            )}
           </div>
 
           <div className="header-actions">
             <button className="btn" onClick={exportBackup}>Backup</button>
+            <button className="btn btn-icon" title="Lock vault" aria-label="Lock vault" onClick={lockVault}>🔒</button>
             <button className="btn btn-primary desktop-add" onClick={startAdd}>+ Add Prompt</button>
           </div>
         </div>
       </header>
 
-      <nav className="pills" aria-label="Filter prompts">
-        {[
-          ['all', 'All'],
-          ['favorite', '★ Favorites'],
-          ['image', 'Image'],
-          ['video', 'Video'],
-          ['chat', 'Chat'],
-          ['other', 'Other']
-        ].map(([key, label]) => (
-          <button key={key} className={'pill ' + (tab === key ? 'active' : '')} onClick={() => setTab(key)}>
-            <span>{label}</span>
-            <span className="pill-count">{counts[key]}</span>
-          </button>
-        ))}
-      </nav>
+      <div className="controls-row">
+        <nav className="pills" aria-label="Filter prompts">
+          {[
+            ['all', 'All'],
+            ['favorite', '★ Favorites'],
+            ['image', 'Image'],
+            ['video', 'Video'],
+            ['chat', 'Chat'],
+            ['other', 'Other']
+          ].map(([key, label]) => (
+            <button key={key} className={'pill ' + (tab === key ? 'active' : '')} onClick={() => setTab(key)}>
+              <span>{label}</span>
+              <span className="pill-count">{counts[key]}</span>
+            </button>
+          ))}
+        </nav>
+
+        <select
+          className="sort-select"
+          aria-label="Sort prompts"
+          value={sortBy}
+          onChange={(e) => setSortBy(e.target.value)}
+        >
+          <option value="newest">Newest</option>
+          <option value="oldest">Oldest</option>
+          <option value="favorites">Favorites first</option>
+          <option value="az">A → Z</option>
+        </select>
+      </div>
 
       {loading ? (
         <div className="grid">
@@ -588,13 +638,18 @@ export default function Home() {
         <section className="grid">
           {filtered.map((p, index) => {
             const images = getImages(p);
+            const isCopied = copiedId === p.id;
             return (
-              <article className="card" key={p.id} style={{ animationDelay: (index % 12) * 30 + 'ms' }}>
+              <article className="card" key={p.id} style={{ animationDelay: (index % 12) * 28 + 'ms' }}>
                 <div className="card-media" onClick={() => openCard(p)}>
-                  {images[0]
-                    ? <img src={images[0]} alt={p.title} loading="lazy" />
-                    : <div className="card-placeholder">{p.type === 'video' ? '▶' : p.type === 'chat' ? '💬' : '✦'}</div>}
-                  <span className="badge badge-left">{p.type}</span>
+                  {images[0] ? (
+                    <img src={images[0]} alt={p.title} loading="lazy" />
+                  ) : (
+                    <div className="card-snippet">
+                      <p>{p.prompt_text}</p>
+                    </div>
+                  )}
+                  <span className={`badge badge-left badge-${p.type || 'other'}`}>{p.type}</span>
                   {images.length > 1 && <span className="badge badge-bottom">+{images.length - 1}</span>}
                   <button
                     className={'star-btn ' + (p.is_favorite ? 'fav' : '')}
@@ -613,7 +668,12 @@ export default function Home() {
                     {(p.tags || []).length > 2 && <span className="tag">+{p.tags.length - 2}</span>}
                   </div>
                   <div className="card-actions">
-                    <button className="btn" onClick={() => copyPrompt(p)}>Copy</button>
+                    <button
+                      className={'btn ' + (isCopied ? 'btn-copied' : '')}
+                      onClick={() => copyPrompt(p)}
+                    >
+                      {isCopied ? 'Copied ✓' : 'Copy'}
+                    </button>
                     <button className="btn icon-action" title="Edit" aria-label="Edit prompt" onClick={() => startEdit(p)}>✎</button>
                     <button className="btn btn-danger icon-action" title="Delete" aria-label="Delete prompt" onClick={() => setConfirmDelete(p)}>🗑</button>
                   </div>
@@ -668,8 +728,12 @@ export default function Home() {
                 <div className="prompt-box">
                   <div className="prompt-head">
                     <span>PROMPT</span>
-                    <button className="btn" style={{ minHeight: 32, padding: '0 11px', fontSize: 12 }} onClick={() => copyPrompt(selected)}>
-                      Copy
+                    <button
+                      className={'btn ' + (copiedId === selected.id ? 'btn-copied' : '')}
+                      style={{ minHeight: 30, padding: '0 10px', fontSize: 12 }}
+                      onClick={() => copyPrompt(selected)}
+                    >
+                      {copiedId === selected.id ? 'Copied ✓' : 'Copy'}
                     </button>
                   </div>
                   <p className="prompt-text">{selected.prompt_text}</p>
@@ -682,7 +746,12 @@ export default function Home() {
                 )}
 
                 <div className="detail-actions">
-                  <button className="btn btn-primary" onClick={() => copyPrompt(selected)}>Copy Prompt</button>
+                  <button
+                    className={'btn btn-primary ' + (copiedId === selected.id ? 'btn-copied' : '')}
+                    onClick={() => copyPrompt(selected)}
+                  >
+                    {copiedId === selected.id ? 'Copied ✓' : 'Copy Prompt'}
+                  </button>
                   <button className="btn" onClick={() => toggleFavorite(selected)}>
                     {selected.is_favorite ? '★ Favorited' : '☆ Favorite'}
                   </button>
@@ -702,7 +771,7 @@ export default function Home() {
           <section className="confirm" onClick={(e) => e.stopPropagation()}>
             <div style={{ fontSize: 32, marginBottom: 10 }}>🗑</div>
             <h3>Delete this prompt?</h3>
-            <p><b style={{ color: '#fff' }}>{confirmDelete.title}</b> and its images will be permanently deleted.</p>
+            <p><b style={{ color: '#111' }}>{confirmDelete.title}</b> and its images will be permanently deleted.</p>
             <div style={{ display: 'flex', gap: 9, marginTop: 20 }}>
               <button className="btn" style={{ flex: 1 }} disabled={deleting} onClick={() => setConfirmDelete(null)}>
                 Cancel
