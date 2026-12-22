@@ -14,7 +14,7 @@ export async function PUT(req, { params }) {
     image_urls: images,
     result_image_url: images[0] || null,
     video_url: body.video_url || null,
-    rating: body.rating || 0
+    rating: body.rating || 0,
   }).eq('id', params.id).select().single();
   if (error) return Response.json({ error: error.message }, { status: 500 });
   return Response.json(data);
