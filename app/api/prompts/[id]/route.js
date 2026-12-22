@@ -1,26 +1,28 @@
-import { supabase } from '../../../../lib/supabase';
-import { isAuthed, unauthorized } from '../../../../lib/auth';
+import { supabase } from '../../../lib/supabase';
+import { isAuthed, unauthorized } from '../../../lib/auth';
 
-export async function DELETE(req, { params }) {
+export async function GET(req) {
   if (!isAuthed(req)) return unauthorized();
-
-  const { data: prompt } = await supabase
-    .from('prompts')
-    .select('result_image_url, original_image_url')
-    .eq('id', params.id)
-    .single();
-
-  const paths = [prompt?.result_image_url, prompt?.original_image_url]
-    .filter(Boolean)
-    .map(url => url.split('/prompt-images/')[1])
-    .filter(Boolean);
-
-  if (paths.length) {
-    await supabase.storage.from('prompt-images').remove(paths);
-  }
-
-  const { error } = await supabase.from('prompts').delete().eq('id', params.id);
+  const { data, error } = await supabase.from('prompts').select('*').order('created_at', { ascending: false });
   if (error) return Response.json({ error: error.message }, { status: 500 });
+  return Response.json(data);
+}
 
-  return Response.json({ ok: true });
+export async function POST(req) {
+  if (!isAuthed(req)) return unauthorized();
+  const body = await req.json();
+  const images = (body.image_urls || []).slice(0, 5);
+  const { data, error } = await supabase.from('prompts').insert([{
+    type: body.type,
+    title: body.title,
+    prompt_text: body.prompt_text,
+    tool: body.tool || null,
+    tags: body.tags || [],
+    image_urls: images,
+    result_image_url: images[0] || null,
+    video_url: body.video_url || null,
+    rating: body.rating || 0
+  }]).select().single();
+  if (error) return Response.json({ error: error.message }, { status: 500 });
+  return Response.json(data);
 }
