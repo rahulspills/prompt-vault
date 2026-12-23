@@ -87,7 +87,6 @@ export default function Home() {
     toastTimer.current = setTimeout(() => setToast(''), 2200);
   }
 
-  // Update browser favicon to /logo.png without editing layout.js
   useEffect(() => {
     let link = document.querySelector("link[rel~='icon']");
     if (!link) {
@@ -98,7 +97,6 @@ export default function Home() {
     link.href = '/logo.png';
   }, []);
 
-  // Create & cleanly revoke blob URLs whenever selected files change
   useEffect(() => {
     const urls = files.map((file) => ({
       key: `${file.name}-${file.size}-${file.lastModified}`,
@@ -110,7 +108,6 @@ export default function Home() {
     };
   }, [files]);
 
-  // Lock background scroll while any overlay is open
   useEffect(() => {
     const anyOpen = Boolean(selected || showAdd || editing || confirmDelete);
     document.body.style.overflow = anyOpen ? 'hidden' : '';
@@ -740,31 +737,42 @@ export default function Home() {
                     <TypeIcon type={p.type} size={15} />
                   </span>
                   {images.length > 1 && <span className="badge-bottom">+{images.length - 1}</span>}
-                  <button
-                    className={'star-btn ' + (p.is_favorite ? 'fav' : '')}
-                    aria-label={p.is_favorite ? 'Remove from favorites' : 'Add to favorites'}
-                    onClick={(e) => { e.stopPropagation(); toggleFavorite(p); }}
-                  >
-                    {p.is_favorite ? '★' : '☆'}
-                  </button>
                 </div>
 
                 <div className="card-body">
                   <div className="card-title" title={p.title}>{p.title}</div>
                   <div className="card-meta">{p.tool || 'No tool'}</div>
-                  <div className="tag-row">
-                    {(p.tags || []).slice(0, 2).map((tag) => <span className="tag" key={tag}>{tag}</span>)}
-                    {(p.tags || []).length > 2 && <span className="tag">+{p.tags.length - 2}</span>}
-                  </div>
-                  <div className="card-actions">
-                    <button
-                      className={'btn ' + (isCopied ? 'btn-copied' : '')}
-                      onClick={() => copyPrompt(p)}
-                    >
-                      {isCopied ? 'Copied ✓' : 'Copy'}
-                    </button>
-                    <button className="btn icon-action" title="Edit" aria-label="Edit prompt" onClick={() => startEdit(p)}>✎</button>
-                    <button className="btn btn-danger icon-action" title="Delete" aria-label="Delete prompt" onClick={() => setConfirmDelete(p)}>🗑</button>
+
+                  <p className="card-preview">{p.prompt_text}</p>
+
+                  <div className="card-footer">
+                    {(p.tags || []).length > 0 && (
+                      <div className="tag-row">
+                        {(p.tags || []).slice(0, 2).map((tag) => (
+                          <span className="tag" key={tag}>{tag}</span>
+                        ))}
+                        {(p.tags || []).length > 2 && (
+                          <span className="tag">+{p.tags.length - 2}</span>
+                        )}
+                      </div>
+                    )}
+
+                    <div className="card-actions">
+                      <button
+                        className={'btn ' + (isCopied ? 'btn-copied' : '')}
+                        onClick={() => copyPrompt(p)}
+                      >
+                        {isCopied ? 'Copied ✓' : 'Copy'}
+                      </button>
+                      <button
+                        className={'btn fav-action ' + (p.is_favorite ? 'fav' : '')}
+                        title={p.is_favorite ? 'Remove from favorites' : 'Add to favorites'}
+                        aria-label={p.is_favorite ? 'Remove from favorites' : 'Add to favorites'}
+                        onClick={() => toggleFavorite(p)}
+                      >
+                        {p.is_favorite ? '★' : '☆'}
+                      </button>
+                    </div>
                   </div>
                 </div>
               </article>
