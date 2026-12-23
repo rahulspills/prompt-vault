@@ -16,9 +16,43 @@ const safeHref = (url) => {
   return /^https?:\/\//i.test(url.trim()) ? url.trim() : '';
 };
 
+function TypeIcon({ type, size = 15 }) {
+  if (type === 'image') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+        <rect x="3" y="3" width="18" height="18" rx="3" />
+        <circle cx="8.5" cy="8.5" r="1.5" fill="currentColor" />
+        <path d="M21 15l-5-5L5 21" />
+      </svg>
+    );
+  }
+  if (type === 'video') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+        <rect x="2" y="5" width="14" height="14" rx="2.5" />
+        <path d="M16 10l6-3v10l-6-3z" fill="currentColor" />
+      </svg>
+    );
+  }
+  if (type === 'chat') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+        <path d="M8 9h8M8 13h5" />
+      </svg>
+    );
+  }
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M12 3l2.2 6.8H21l-5.5 4 2.1 6.7L12 16.3l-5.6 4.2 2.1-6.7-5.5-4h6.8z" />
+    </svg>
+  );
+}
+
 export default function Home() {
   const [passcode, setPasscode] = useState('');
   const [unlocked, setUnlocked] = useState(false);
+  const [unlocking, setUnlocking] = useState(false);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -53,6 +87,17 @@ export default function Home() {
     toastTimer.current = setTimeout(() => setToast(''), 2200);
   }
 
+  // Update browser favicon to /logo.png without editing layout.js
+  useEffect(() => {
+    let link = document.querySelector("link[rel~='icon']");
+    if (!link) {
+      link = document.createElement('link');
+      link.rel = 'icon';
+      document.head.appendChild(link);
+    }
+    link.href = '/logo.png';
+  }, []);
+
   // Create & cleanly revoke blob URLs whenever selected files change
   useEffect(() => {
     const urls = files.map((file) => ({
@@ -74,7 +119,7 @@ export default function Home() {
     };
   }, [selected, showAdd, editing, confirmDelete]);
 
-  async function load(showSkeleton = false) {
+  async function load(showSkeleton = false, playUnlockAnim = false) {
     try {
       if (showSkeleton) setLoading(true);
       const res = await fetch('/api/prompts', { headers: headers() });
@@ -89,7 +134,15 @@ export default function Home() {
       }
       setPrompts(data);
       setMsg('');
-      setUnlocked(true);
+      if (playUnlockAnim) {
+        setUnlocking(true);
+        setTimeout(() => {
+          setUnlocking(false);
+          setUnlocked(true);
+        }, 850);
+      } else {
+        setUnlocked(true);
+      }
     } catch (err) {
       setMsg('Failed: ' + err.message);
       setUnlocked(false);
@@ -99,7 +152,7 @@ export default function Home() {
   }
 
   useEffect(() => {
-    if (sessionStorage.getItem('passcode')) load(true);
+    if (sessionStorage.getItem('passcode')) load(true, false);
     return () => {
       clearTimeout(toastTimer.current);
       clearTimeout(copyTimer.current);
@@ -132,7 +185,7 @@ export default function Home() {
   function unlock(e) {
     e.preventDefault();
     sessionStorage.setItem('passcode', passcode);
-    load(true);
+    load(true, true);
   }
 
   function lockVault() {
@@ -510,24 +563,42 @@ export default function Home() {
   if (!unlocked) {
     return (
       <main className="lock-wrap">
-        <form className={'lock-card ' + (shake ? 'shake' : '')} onSubmit={unlock}>
-          <div className="lock-icon">🔒</div>
-          <h1 className="lock-title">My Prompt Vault</h1>
-          <p className="lock-sub">Your private prompt library.<br />Enter passcode to jump in.</p>
-          <label className="label">Secret passcode</label>
-          <input
-            className="input"
-            type="password"
-            autoFocus
-            placeholder="Enter passcode"
-            value={passcode}
-            onChange={(e) => setPasscode(e.target.value)}
-          />
-          <button className="btn btn-primary" disabled={loading} style={{ width: '100%', marginTop: 14, minHeight: 48 }}>
-            {loading ? 'Unlocking...' : 'Unlock Vault →'}
-          </button>
-          {msg && <p className="error-text">{msg}</p>}
-        </form>
+        <div className={'lock-card ' + (shake ? 'shake' : '') + (unlocking ? ' unlocking' : '')}>
+          {unlocking ? (
+            <div className="unlock-stage">
+              <div className="unlock-circle">
+                <svg className="key-svg" viewBox="0 0 24 24" fill="none" stroke="#111" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                  <circle cx="8" cy="15" r="4.5" fill="#fff" />
+                  <path d="M11.3 11.7L20 3" />
+                  <path d="M16 7l2.5 2.5" />
+                  <path d="M18.5 4.5l2 2" />
+                </svg>
+              </div>
+              <p className="unlock-text">Unlocking Vault…</p>
+            </div>
+          ) : (
+            <form onSubmit={unlock}>
+              <div className="lock-brand">
+                <img src="/logo.png" alt="Prompt Vault logo" />
+              </div>
+              <h1 className="lock-title">Prompt Vault</h1>
+              <p className="lock-sub">Your private prompt library.<br />Enter passcode to jump in.</p>
+              <label className="label">Secret passcode</label>
+              <input
+                className="input"
+                type="password"
+                autoFocus
+                placeholder="Enter passcode"
+                value={passcode}
+                onChange={(e) => setPasscode(e.target.value)}
+              />
+              <button className="btn btn-primary" disabled={loading} style={{ width: '100%', marginTop: 14, minHeight: 48 }}>
+                {loading ? 'Checking...' : 'Unlock Vault →'}
+              </button>
+              {msg && <p className="error-text">{msg}</p>}
+            </form>
+          )}
+        </div>
         {toast && <div className="toast">{toast}</div>}
       </main>
     );
@@ -538,7 +609,9 @@ export default function Home() {
       <header className="header">
         <div className="header-row">
           <div className="logo">
-            <div className="logo-mark">P</div>
+            <div className="logo-mark">
+              <img src="/logo.png" alt="Prompt Vault logo" />
+            </div>
             <div>
               <div className="logo-name">Prompt Vault</div>
               <div className="logo-sub">{prompts.length} saved prompts</div>
@@ -592,6 +665,20 @@ export default function Home() {
             </button>
           ))}
         </nav>
+
+        <select
+          className="mobile-filter-select"
+          aria-label="Filter prompts"
+          value={tab}
+          onChange={(e) => setTab(e.target.value)}
+        >
+          <option value="all">All ({counts.all})</option>
+          <option value="favorite">★ Favorites ({counts.favorite})</option>
+          <option value="image">Image ({counts.image})</option>
+          <option value="video">Video ({counts.video})</option>
+          <option value="chat">Chat ({counts.chat})</option>
+          <option value="other">Other ({counts.other})</option>
+        </select>
 
         <select
           className="sort-select"
@@ -649,8 +736,10 @@ export default function Home() {
                       <p>{p.prompt_text}</p>
                     </div>
                   )}
-                  <span className={`badge badge-left badge-${p.type || 'other'}`}>{p.type}</span>
-                  {images.length > 1 && <span className="badge badge-bottom">+{images.length - 1}</span>}
+                  <span className={`type-badge badge-${p.type || 'other'}`} title={p.type} aria-label={p.type}>
+                    <TypeIcon type={p.type} size={15} />
+                  </span>
+                  {images.length > 1 && <span className="badge-bottom">+{images.length - 1}</span>}
                   <button
                     className={'star-btn ' + (p.is_favorite ? 'fav' : '')}
                     aria-label={p.is_favorite ? 'Remove from favorites' : 'Add to favorites'}
@@ -692,7 +781,7 @@ export default function Home() {
               <div className="gallery">
                 {getImages(selected)[activeImage]
                   ? <img className="gallery-main" src={getImages(selected)[activeImage]} alt={selected.title} />
-                  : <div className="gallery-placeholder">{selected.type === 'video' ? '▶' : selected.type === 'chat' ? '💬' : '✦'}</div>}
+                  : <div className="gallery-placeholder"><TypeIcon type={selected.type} size={46} /></div>}
                 {getImages(selected).length > 1 && (
                   <div className="thumbs">
                     {getImages(selected).map((url, i) => (
@@ -715,7 +804,10 @@ export default function Home() {
                 </div>
 
                 <div className="meta-grid">
-                  <span className="tag">{selected.type}</span>
+                  <span className="tag">
+                    <TypeIcon type={selected.type} size={13} />
+                    {selected.type}
+                  </span>
                   {selected.tool && <span className="tag">{selected.tool}</span>}
                   {(selected.tags || []).map((tag) => <span className="tag" key={tag}>{tag}</span>)}
                   {selected.created_at && (
