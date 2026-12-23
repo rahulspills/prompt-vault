@@ -209,6 +209,23 @@ img { display: block; max-width: 100%; }
   object-fit: contain;
 }
 
+.remember-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.remember-row input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--ink);
+}
+
 .unlock-stage {
   display: grid;
   place-items: center;
@@ -498,12 +515,14 @@ img { display: block; max-width: 100%; }
   overflow: hidden;
   box-shadow: var(--shadow-sm);
   animation: fadeUp 0.35s var(--ease) both;
-  transition: transform 0.16s var(--ease), box-shadow 0.16s var(--ease);
+  transition: transform 0.18s var(--ease), box-shadow 0.18s var(--ease);
 }
 
-.card:hover {
-  transform: translate(-2px, -3px);
-  box-shadow: var(--shadow-md);
+@media (hover: hover) {
+  .card:hover {
+    transform: translate(-2px, -3px) rotate(-0.45deg);
+    box-shadow: var(--shadow-md);
+  }
 }
 
 .card-media {
@@ -513,6 +532,9 @@ img { display: block; max-width: 100%; }
   background: var(--surface-soft);
   aspect-ratio: 4 / 3;
   border-bottom: 2px solid var(--border);
+  padding: 8px;
+  display: grid;
+  place-items: center;
   transition: transform 0.12s ease;
 }
 
@@ -522,15 +544,20 @@ img { display: block; max-width: 100%; }
   width: 100%;
   height: 100%;
   object-fit: contain;
-  padding: 6px;
+  border-radius: 10px;
+  background: #fff;
+  border: 1.5px solid rgba(17, 17, 17, 0.14);
   transition: transform 0.35s var(--ease);
 }
 
-.card:hover .card-media img { transform: scale(1.03); }
+.card:hover .card-media img { transform: scale(1.025); }
 
 .card-snippet {
+  width: 100%;
   height: 100%;
-  padding: 46px 14px 14px;
+  padding: 36px 12px 12px;
+  border-radius: 10px;
+  border: 1.5px solid rgba(17, 17, 17, 0.12);
   background: linear-gradient(135deg, #faf8f2, #ede9df);
   display: flex;
   align-items: center;
@@ -552,8 +579,8 @@ img { display: block; max-width: 100%; }
 .type-badge {
   position: absolute;
   z-index: 2;
-  top: 8px;
-  left: 8px;
+  top: 10px;
+  left: 10px;
   width: 30px;
   height: 30px;
   border-radius: 10px;
@@ -573,8 +600,8 @@ img { display: block; max-width: 100%; }
 .badge-bottom {
   position: absolute;
   z-index: 2;
-  bottom: 8px;
-  left: 8px;
+  bottom: 10px;
+  left: 10px;
   padding: 2px 8px;
   border-radius: 999px;
   border: 2px solid var(--border);
@@ -677,9 +704,7 @@ img { display: block; max-width: 100%; }
   background: var(--surface);
 }
 
-.fav-action.fav {
-  background: var(--accent-yellow);
-}
+.fav-action.fav { background: var(--accent-yellow); }
 
 /* ---------- Empty / Skeleton ---------- */
 .empty {
@@ -767,6 +792,11 @@ img { display: block; max-width: 100%; }
   border-right: 2px solid var(--border);
 }
 
+.gallery-frame {
+  position: relative;
+  touch-action: pan-y;
+}
+
 .gallery-main {
   width: 100%;
   height: 440px;
@@ -774,6 +804,21 @@ img { display: block; max-width: 100%; }
   border-radius: 16px;
   border: 2px solid var(--border);
   background: #fff;
+  padding: 6px;
+}
+
+.gallery-counter {
+  position: absolute;
+  bottom: 12px;
+  right: 12px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 2px solid var(--border);
+  background: rgba(255, 255, 255, 0.92);
+  font-size: 12px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 2px 2px 0 var(--border);
 }
 
 .gallery-placeholder {
@@ -861,6 +906,11 @@ img { display: block; max-width: 100%; }
   letter-spacing: 0.04em;
 }
 
+.prompt-head.head-image { background: var(--accent-lavender); }
+.prompt-head.head-video { background: var(--accent-pink); }
+.prompt-head.head-chat { background: var(--accent-lime); }
+.prompt-head.head-other { background: var(--accent-amber); }
+
 .prompt-text {
   margin: 0;
   padding: 14px;
@@ -872,6 +922,14 @@ img { display: block; max-width: 100%; }
   max-height: 290px;
   overflow: auto;
   color: var(--ink);
+}
+
+.prompt-var {
+  background: var(--accent-yellow);
+  border: 1.5px solid var(--border);
+  border-radius: 6px;
+  padding: 0 4px;
+  font-weight: 700;
 }
 
 .detail-actions {
@@ -1096,7 +1154,6 @@ img { display: block; max-width: 100%; }
   }
 
   .kbd { display: none; }
-
   .pills { display: none; }
 
   .controls-row {
@@ -1120,14 +1177,14 @@ img { display: block; max-width: 100%; }
   }
 
   .card { border-radius: 16px; }
-  .card-media { aspect-ratio: 1 / 1; }
+  .card-media { aspect-ratio: 1 / 1; padding: 6px; }
 
   .type-badge {
     width: 26px;
     height: 26px;
     border-radius: 8px;
-    top: 7px;
-    left: 7px;
+    top: 8px;
+    left: 8px;
   }
 
   .card-body { padding: 10px; gap: 6px; }
