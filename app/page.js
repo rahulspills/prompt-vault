@@ -16,6 +16,19 @@ const safeHref = (url) => {
   return /^https?:\/\//i.test(url.trim()) ? url.trim() : '';
 };
 
+const getStoredPasscode = () =>
+  sessionStorage.getItem('passcode') || localStorage.getItem('passcode') || '';
+
+function renderHighlightedPrompt(text) {
+  if (!text) return null;
+  const parts = text.split(/(\[[^\]\n]+\]|\{[^}\n]+\})/g);
+  return parts.map((part, i) =>
+    /^(\[.+\]|\{.+\})$/.test(part)
+      ? <mark className="prompt-var" key={i}>{part}</mark>
+      : part
+  );
+}
+
 function TypeIcon({ type, size = 15 }) {
   if (type === 'image') {
     return (
@@ -51,6 +64,7 @@ function TypeIcon({ type, size = 15 }) {
 
 export default function Home() {
   const [passcode, setPasscode] = useState('');
+  const [remember, setRemember] = useState(true);
   const [unlocked, setUnlocked] = useState(false);
   const [unlocking, setUnlocking] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -76,8 +90,9 @@ export default function Home() {
   const searchRef = useRef(null);
   const toastTimer = useRef(null);
   const copyTimer = useRef(null);
+  const touchStartX = useRef(null);
 
-  const headers = () => ({ 'x-vault-passcode': sessionStorage.getItem('passcode') || '' });
+  const headers = () => ({ 'x-vault-passcode': getStoredPasscode() });
   const getImages = (p) =>
     p?.image_urls?.length ? p.image_urls : (p?.result_image_url ? [p.result_image_url] : []);
 
@@ -124,6 +139,8 @@ export default function Home() {
       const data = JSON.parse(text);
       if (!res.ok) {
         setMsg(res.status === 401 ? 'Wrong passcode. Try again.' : 'Error ' + res.status + ': ' + (data.error || text));
+        sessionStorage.removeItem('passcode');
+        localStorage.removeItem('passcode');
         setShake(true);
         setTimeout(() => setShake(false), 400);
         setUnlocked(false);
@@ -149,7 +166,7 @@ export default function Home() {
   }
 
   useEffect(() => {
-    if (sessionStorage.getItem('passcode')) load(true, false);
+    if (getStoredPasscode()) load(true, false);
     return () => {
       clearTimeout(toastTimer.current);
       clearTimeout(copyTimer.current);
@@ -182,11 +199,17 @@ export default function Home() {
   function unlock(e) {
     e.preventDefault();
     sessionStorage.setItem('passcode', passcode);
+    if (remember) {
+      localStorage.setItem('passcode', passcode);
+    } else {
+      localStorage.removeItem('passcode');
+    }
     load(true, true);
   }
 
   function lockVault() {
     sessionStorage.removeItem('passcode');
+    localStorage.removeItem('passcode');
     setUnlocked(false);
     setPasscode('');
     setPrompts([]);
@@ -287,6 +310,24 @@ export default function Home() {
     setMsg('');
   }
 
+  function startTemplate(p) {
+    setSelected(null);
+    setEditing(false);
+    setForm({
+      type: p.type || 'image',
+      title: (p.title || '') + ' (copy)',
+      prompt_text: p.prompt_text || '',
+      tool: p.tool || '',
+      tags: (p.tags || []).join(', '),
+      video_url: '',
+      is_favorite: false
+    });
+    setExistingImages([]);
+    setFiles([]);
+    setMsg('');
+    setShowAdd(true);
+  }
+
   function startAdd() {
     setEditing(false);
     setForm(emptyForm);
@@ -294,6 +335,16 @@ export default function Home() {
     setFiles([]);
     setMsg('');
     setShowAdd(true);
+  }
+
+  function openRandom() {
+    if (!prompts.length) {
+      showToast('No prompts yet');
+      return;
+    }
+    const pool = filtered.length ? filtered : prompts;
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+    openCard(pick);
   }
 
   async function doDelete() {
@@ -370,6 +421,19 @@ export default function Home() {
     setSelected(p);
     setActiveImage(0);
     setEditing(false);
+  }
+
+  function onGalleryTouchStart(e) {
+    touchStartX.current = e.touches[0].clientX;
+  }
+
+  function onGalleryTouchEnd(e, total) {
+    if (touchStartX.current === null || total <= 1) return;
+    const diff = touchStartX.current - e.changedTouches[0].clientX;
+    if (Math.abs(diff) > 45) {
+      setActiveImage((prev) => (diff > 0 ? (prev + 1) % total : (prev - 1 + total) % total));
+    }
+    touchStartX.current = null;
   }
 
   const counts = {
@@ -458,7 +522,7 @@ export default function Home() {
                 className="textarea"
                 required
                 rows="6"
-                placeholder="Paste your full prompt here..."
+                placeholder="Paste your full prompt here... Use [subject] or {style} to highlight blanks."
                 value={form.prompt_text}
                 onChange={(e) => setForm({ ...form, prompt_text: e.target.value })}
               />
@@ -589,6 +653,14 @@ export default function Home() {
                 value={passcode}
                 onChange={(e) => setPasscode(e.target.value)}
               />
+              <label className="remember-row">
+                <input
+                  type="checkbox"
+                  checked={remember}
+                  onChange={(e) => setRemember(e.target.checked)}
+                />
+                Keep me unlocked on this device
+              </label>
               <button className="btn btn-primary" disabled={loading} style={{ width: '100%', marginTop: 14, minHeight: 48 }}>
                 {loading ? 'Checking...' : 'Unlock Vault →'}
               </button>
@@ -639,6 +711,7 @@ export default function Home() {
           </div>
 
           <div className="header-actions">
+            <button className="btn btn-icon" title="Surprise me" aria-label="Open random prompt" onClick={openRandom}>🎲</button>
             <button className="btn" onClick={exportBackup}>Backup</button>
             <button className="btn btn-icon" title="Lock vault" aria-label="Lock vault" onClick={lockVault}>🔒</button>
             <button className="btn btn-primary desktop-add" onClick={startAdd}>+ Add Prompt</button>
@@ -781,88 +854,101 @@ export default function Home() {
         </section>
       )}
 
-      {selected && !editing && (
-        <div className="overlay" onClick={() => setSelected(null)}>
-          <section className="modal" onClick={(e) => e.stopPropagation()}>
-            <div className="sheet-handle" />
-            <div className="modal-grid">
-              <div className="gallery">
-                {getImages(selected)[activeImage]
-                  ? <img className="gallery-main" src={getImages(selected)[activeImage]} alt={selected.title} />
-                  : <div className="gallery-placeholder"><TypeIcon type={selected.type} size={46} /></div>}
-                {getImages(selected).length > 1 && (
-                  <div className="thumbs">
-                    {getImages(selected).map((url, i) => (
-                      <img
-                        key={url}
-                        src={url}
-                        alt={`Thumbnail ${i + 1}`}
-                        onClick={() => setActiveImage(i)}
-                        className={'thumb ' + (activeImage === i ? 'active' : '')}
-                      />
-                    ))}
+      {selected && !editing && (() => {
+        const modalImages = getImages(selected);
+        return (
+          <div className="overlay" onClick={() => setSelected(null)}>
+            <section className="modal" onClick={(e) => e.stopPropagation()}>
+              <div className="sheet-handle" />
+              <div className="modal-grid">
+                <div className="gallery">
+                  <div
+                    className="gallery-frame"
+                    onTouchStart={onGalleryTouchStart}
+                    onTouchEnd={(e) => onGalleryTouchEnd(e, modalImages.length)}
+                  >
+                    {modalImages[activeImage]
+                      ? <img className="gallery-main" src={modalImages[activeImage]} alt={selected.title} />
+                      : <div className="gallery-placeholder"><TypeIcon type={selected.type} size={46} /></div>}
+                    {modalImages.length > 1 && (
+                      <span className="gallery-counter">{activeImage + 1} / {modalImages.length}</span>
+                    )}
                   </div>
-                )}
-              </div>
-
-              <div className="detail">
-                <div className="detail-head">
-                  <h2 className="detail-title">{selected.title}</h2>
-                  <button className="btn btn-icon" aria-label="Close modal" onClick={() => setSelected(null)}>×</button>
-                </div>
-
-                <div className="meta-grid">
-                  <span className="tag">
-                    <TypeIcon type={selected.type} size={13} />
-                    {selected.type}
-                  </span>
-                  {selected.tool && <span className="tag">{selected.tool}</span>}
-                  {(selected.tags || []).map((tag) => <span className="tag" key={tag}>{tag}</span>)}
-                  {selected.created_at && (
-                    <span className="tag">
-                      {new Date(selected.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
-                    </span>
+                  {modalImages.length > 1 && (
+                    <div className="thumbs">
+                      {modalImages.map((url, i) => (
+                        <img
+                          key={url}
+                          src={url}
+                          alt={`Thumbnail ${i + 1}`}
+                          onClick={() => setActiveImage(i)}
+                          className={'thumb ' + (activeImage === i ? 'active' : '')}
+                        />
+                      ))}
+                    </div>
                   )}
                 </div>
 
-                <div className="prompt-box">
-                  <div className="prompt-head">
-                    <span>PROMPT</span>
+                <div className="detail">
+                  <div className="detail-head">
+                    <h2 className="detail-title">{selected.title}</h2>
+                    <button className="btn btn-icon" aria-label="Close modal" onClick={() => setSelected(null)}>×</button>
+                  </div>
+
+                  <div className="meta-grid">
+                    <span className="tag">
+                      <TypeIcon type={selected.type} size={13} />
+                      {selected.type}
+                    </span>
+                    {selected.tool && <span className="tag">{selected.tool}</span>}
+                    {(selected.tags || []).map((tag) => <span className="tag" key={tag}>{tag}</span>)}
+                    {selected.created_at && (
+                      <span className="tag">
+                        {new Date(selected.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="prompt-box">
+                    <div className={`prompt-head head-${selected.type || 'other'}`}>
+                      <span>PROMPT</span>
+                      <button
+                        className={'btn ' + (copiedId === selected.id ? 'btn-copied' : '')}
+                        style={{ minHeight: 30, padding: '0 10px', fontSize: 12 }}
+                        onClick={() => copyPrompt(selected)}
+                      >
+                        {copiedId === selected.id ? 'Copied ✓' : 'Copy'}
+                      </button>
+                    </div>
+                    <p className="prompt-text">{renderHighlightedPrompt(selected.prompt_text)}</p>
+                  </div>
+
+                  {safeHref(selected.video_url) && (
+                    <a href={safeHref(selected.video_url)} target="_blank" rel="noopener noreferrer">
+                      Open video ↗
+                    </a>
+                  )}
+
+                  <div className="detail-actions">
                     <button
-                      className={'btn ' + (copiedId === selected.id ? 'btn-copied' : '')}
-                      style={{ minHeight: 30, padding: '0 10px', fontSize: 12 }}
+                      className={'btn btn-primary ' + (copiedId === selected.id ? 'btn-copied' : '')}
                       onClick={() => copyPrompt(selected)}
                     >
-                      {copiedId === selected.id ? 'Copied ✓' : 'Copy'}
+                      {copiedId === selected.id ? 'Copied ✓' : 'Copy Prompt'}
                     </button>
+                    <button className="btn" onClick={() => toggleFavorite(selected)}>
+                      {selected.is_favorite ? '★ Favorited' : '☆ Favorite'}
+                    </button>
+                    <button className="btn" onClick={() => startTemplate(selected)}>Template</button>
+                    <button className="btn" onClick={() => startEdit(selected)}>Edit</button>
+                    <button className="btn btn-danger" onClick={() => setConfirmDelete(selected)}>Delete</button>
                   </div>
-                  <p className="prompt-text">{selected.prompt_text}</p>
-                </div>
-
-                {safeHref(selected.video_url) && (
-                  <a href={safeHref(selected.video_url)} target="_blank" rel="noopener noreferrer">
-                    Open video ↗
-                  </a>
-                )}
-
-                <div className="detail-actions">
-                  <button
-                    className={'btn btn-primary ' + (copiedId === selected.id ? 'btn-copied' : '')}
-                    onClick={() => copyPrompt(selected)}
-                  >
-                    {copiedId === selected.id ? 'Copied ✓' : 'Copy Prompt'}
-                  </button>
-                  <button className="btn" onClick={() => toggleFavorite(selected)}>
-                    {selected.is_favorite ? '★ Favorited' : '☆ Favorite'}
-                  </button>
-                  <button className="btn" onClick={() => startEdit(selected)}>Edit</button>
-                  <button className="btn btn-danger" onClick={() => setConfirmDelete(selected)}>Delete</button>
                 </div>
               </div>
-            </div>
-          </section>
-        </div>
-      )}
+            </section>
+          </div>
+        );
+      })()}
 
       {(showAdd || editing) && formPanel}
 
