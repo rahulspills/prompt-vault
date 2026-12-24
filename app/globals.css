@@ -113,7 +113,11 @@ img { display: block; max-width: 100%; }
   color: #a80000;
 }
 
-.btn-danger-solid {
+.btn-copied {
+  background: var(--accent-lime) !important;
+  color: var(--ink) !important;
+  animation: stampIn 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
   background: var(--danger);
   color: #fff;
 }
