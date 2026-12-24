@@ -27,7 +27,7 @@ All three steps use free existing dashboards, not a terminal. Do not enable bill
 ## Notes and limits
 
 - Single-owner vault, not a multi-user service. Cookies are stateless: signing out clears the current browser session; rotating the passcode or server secret invalidates all existing signed sessions. Signed image URLs expire after 5 minutes, so they can still be used temporarily by someone who has the URL. Private storage protection requires step 3.
-- Uploaded images must be JPEG, PNG, GIF or WebP (real file signatures checked), max 3 MB each. Older larger images can still be viewed and exported, but restore of those files will report a failure rather than silently compress or omit them. New images can be resized in a browser outside the vault if needed. Imported records are not overwritten; failed records are reported and can be retried. Backup is a point-in-time best effort: avoid simultaneous edits while exporting. Large backup files can use significant browser memory and storage bandwidth. Backup JSON includes private data; do not publish it.
+- Uploaded images must be JPEG, PNG, GIF or WebP (real file signatures checked), max 3 MB each. Older larger images can still be viewed and exported, but restore of those files will report a failure rather than silently compress or omit them. The editor offers opt-in on-device compression for oversized JPEG, PNG and WebP uploads; it leaves the original file unchanged and does not compress animated GIFs. Imported records are not overwritten; failed records are reported and can be retried. Backup is a point-in-time best effort: avoid simultaneous edits while exporting. Large backup files can use significant browser memory and storage bandwidth. Backup JSON includes private data; do not publish it.
 - History keeps the newest 100 revisions per prompt. Trash never auto-purges; permanently delete only after exporting a backup. Use **Backup → Check unused storage** to review and explicitly remove up to 100 unused images older than 24 hours per run. This protects all images referenced in the current database, including history and Trash, but cannot protect old URL-only backups referencing files no longer in the database. Export a full backup first.
 - Folders are collection paths attached to prompts, for example `Design/Portraits`; empty folders aren't stored.
 - PWA installation is optional and depends on the browser/OS; online connection is required. No laptop setup is needed.
@@ -35,3 +35,7 @@ All three steps use free existing dashboards, not a terminal. Do not enable bill
 ## Developer checks (for contributors, not required on your laptop)
 
 Node 22 or newer. `npm ci`, `npm test`, `npm run build`. A local `.env` may be created from `.env.example`; never commit real credentials. For live integration use a dedicated test Supabase project or the existing preview with care.
+
+## Mobile experience
+
+The phone layout includes a bottom navigation bar, category chips, persistent one/two-column gallery preferences, full-screen editor and prompt view, sticky copy/favorite actions, an image viewer with swipe and pinch/zoom controls, on-device optional upload compression and supported clipboard image paste. Desktop retains the sidebar and grid/list preferences. Pull-to-refresh, clipboard reads, vibration and installation depend on browser support.
