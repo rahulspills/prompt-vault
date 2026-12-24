@@ -1,28 +1,53 @@
-import { supabase } from '../../../lib/supabase';
-import { isAuthed, unauthorized } from '../../../lib/auth';
-
+import { db } from '../../../lib/supabase';
+import { guard,json } from '../../../lib/auth';
+import { validatePrompt,versions,Invalid,ID } from '../../../lib/validation.mjs';
+export const dynamic='force-dynamic';
+const FIELDS='id,title,prompt_text,type,tool,tags,collection,image_urls,result_image_url,original_image_url,video_url,is_favorite,rating,created_at,updated_at,deleted_at';
 export async function GET(req) {
-  if (!isAuthed(req)) return unauthorized();
-  const { data, error } = await supabase.from('prompts').select('*').order('created_at', { ascending: false });
-  if (error) return Response.json({ error: error.message }, { status: 500 });
-  return Response.json(data);
+  const denied=guard(req);if(denied)return denied;
+  try {
+    const q=new URL(req.url).searchParams, page=Math.max(0,Math.min(99999,Number.parseInt(q.get('page')||'0',10)||0)), limit=24;
+    const backup=q.get('backup')==='1';
+    let query=db().from('prompts').select(backup?'*':FIELDS,{count:'exact'});
+    if(!backup){
+      query=q.get('trash')==='1'?query.not('deleted_at','is',null):query.is('deleted_at',null);
+      if(q.get('favorite')==='1')query=query.eq('is_favorite',true);
+      if(['image','video','chat','other'].includes(q.get('type')))query=query.eq('type',q.get('type'));
+      if(q.has('collection'))query=query.eq('collection',q.get('collection').slice(0,180));
+      const search=(q.get('q')||'').trim().slice(0,180);
+      if(search)query=query.ilike('search_text','%'+search.replace(/[\\%_]/g,'\\$&')+'%');
+    }
+    const sort=q.get('sort');
+    if(sort==='az')query=query.order('title');
+    else if(sort==='favorites')query=query.order('is_favorite',{ascending:false}).order('created_at',{ascending:false});
+    else query=query.order('created_at',{ascending:sort==='oldest'});
+    const {data,error,count}=await query.order('id').range(page*limit,(page+1)*limit-1);
+    if(error)return json({error:'Cannot load prompts. Confirm database migration.'},503);
+    return json({items:data,total:count,page,limit});
+  } catch {return json({error:'Could not load prompts.'},500);}
 }
-
 export async function POST(req) {
-  if (!isAuthed(req)) return unauthorized();
-  const body = await req.json();
-  const images = (body.image_urls || []).slice(0, 5);
-  const { data, error } = await supabase.from('prompts').insert([{
-    type: body.type,
-    title: body.title,
-    prompt_text: body.prompt_text,
-    tool: body.tool || null,
-    tags: body.tags || [],
-    image_urls: images,
-    result_image_url: images[0] || null,
-    video_url: body.video_url || null,
-    rating: body.rating || 0,
-  }]).select().single();
-  if (error) return Response.json({ error: error.message }, { status: 500 });
-  return Response.json(data);
+  const denied=guard(req);if(denied)return denied;
+  try {
+    const body=await req.json(), payload=validatePrompt(body);
+    if(body.import_id){
+      if(typeof body.import_id!=='string'||!ID.test(body.import_id))throw new Invalid('Invalid backup ID.');
+      const {data:existing,error:lookupError}=await db().from('prompts').select('id').eq('import_key',body.import_id).maybeSingle();
+      if(lookupError)throw lookupError;
+      if(existing)return json({id:existing.id,skipped:true});
+      // Original IDs may be UUIDs or integers; compare their textual value only when valid.
+      if (/^[0-9]+$|^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.import_id)) {
+        const {data:original}=await db().from('prompts').select('id').eq('id',body.import_id).maybeSingle();
+        if(original)return json({id:original.id,skipped:true});
+      }
+      payload.import_key=body.import_id;
+      if(body.created_at && !isNaN(Date.parse(body.created_at)))payload.created_at=new Date(body.created_at).toISOString();
+      payload.versions=versions(body.versions||[]);
+      if(body.deleted_at && !isNaN(Date.parse(body.deleted_at)))payload.deleted_at=new Date(body.deleted_at).toISOString();
+    }
+    const {data,error}=await db().from('prompts').insert(payload).select().single();
+    if(error?.code==='23505' && body.import_id)return json({skipped:true});
+    if(error)return json({error:'Could not save prompt.'},500);
+    return json(data,201);
+  } catch(e){return json({error:e instanceof Invalid?e.message:'Could not save prompt.'},e instanceof Invalid?400:500);}
 }
