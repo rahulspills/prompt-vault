@@ -711,7 +711,7 @@ export default function Home() {
           </div>
 
           <div className="header-actions">
-            <button className="btn btn-icon" title="Surprise me" aria-label="Open random prompt" onClick={openRandom}>🎲</button>
+            <button className="btn btn-icon dice-btn" title="Surprise me" aria-label="Open random prompt" onClick={openRandom}>🎲</button>
             <button className="btn" onClick={exportBackup}>Backup</button>
             <button className="btn btn-icon" title="Lock vault" aria-label="Lock vault" onClick={lockVault}>🔒</button>
             <button className="btn btn-primary desktop-add" onClick={startAdd}>+ Add Prompt</button>
@@ -868,7 +868,7 @@ export default function Home() {
                     onTouchEnd={(e) => onGalleryTouchEnd(e, modalImages.length)}
                   >
                     {modalImages[activeImage]
-                      ? <img className="gallery-main" src={modalImages[activeImage]} alt={selected.title} />
+                      ? <img key={modalImages[activeImage]} className="gallery-main" src={modalImages[activeImage]} alt={selected.title} />
                       : <div className="gallery-placeholder"><TypeIcon type={selected.type} size={46} /></div>}
                     {modalImages.length > 1 && (
                       <span className="gallery-counter">{activeImage + 1} / {modalImages.length}</span>
