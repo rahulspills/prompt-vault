@@ -1296,3 +1296,33 @@ img { display: block; max-width: 100%; }
   .grid { gap: 8px; }
   .card-actions { grid-template-columns: 1fr 32px; }
 }
+.overlay.closing {
+  animation: fadeOut 0.2s ease forwards;
+}
+
+.modal.closing,
+.drawer.closing {
+  animation: modalOut 0.2s var(--ease) forwards;
+}
+
+@media (max-width: 760px) {
+  .modal.closing,
+  .drawer.closing {
+    animation: sheetDown 0.22s var(--ease) forwards;
+  }
+}
+
+@keyframes fadeOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes modalOut {
+  from { opacity: 1; transform: translateY(0) scale(1); }
+  to { opacity: 0; transform: translateY(12px) scale(0.97); }
+}
+
+@keyframes sheetDown {
+  from { transform: translateY(0); }
+  to { transform: translateY(100%); }
+}
