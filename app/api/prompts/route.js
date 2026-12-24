@@ -14,11 +14,17 @@ export async function GET(req) {
       if(q.get('favorite')==='1')query=query.eq('is_favorite',true);
       if(['image','video','chat','other'].includes(q.get('type')))query=query.eq('type',q.get('type'));
       if(q.has('collection'))query=query.eq('collection',q.get('collection').slice(0,180));
+      if(q.get('tool'))query=query.eq('tool',q.get('tool').slice(0,120));
+      if(q.get('tag'))query=query.contains('tags',[q.get('tag').slice(0,80)]);
+      if(q.get('rating')&&/^[1-5]$/.test(q.get('rating')))query=query.gte('rating',Number(q.get('rating')));
+      if(q.get('since')&&/^\d{4}-\d{2}-\d{2}$/.test(q.get('since')))query=query.gte('created_at',q.get('since')+'T00:00:00Z');
+      if(q.get('ids')){const ids=q.get('ids').split(',').filter(v=>ID.test(v)).slice(0,100);if(!ids.length)return json({items:[],total:0,page,limit});query=query.in('id',ids);}
       const search=(q.get('q')||'').trim().slice(0,180);
       if(search)query=query.ilike('search_text','%'+search.replace(/[\\%_]/g,'\\$&')+'%');
     }
     const sort=q.get('sort');
-    if(sort==='az')query=query.order('title');
+    if(sort==='rating')query=query.order('rating',{ascending:false}).order('created_at',{ascending:false});
+    else if(sort==='az')query=query.order('title');
     else if(sort==='favorites')query=query.order('is_favorite',{ascending:false}).order('created_at',{ascending:false});
     else query=query.order('created_at',{ascending:sort==='oldest'});
     const {data,error,count}=await query.order('id').range(page*limit,(page+1)*limit-1);

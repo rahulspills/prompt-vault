@@ -14,7 +14,7 @@ export default function Dialog({title,children,onClose,busy=false,wide=false,kin
       if(openDialogs===0){document.body.style.overflow=previousOverflow;const y=previousScroll;requestAnimationFrame(()=>{if(openDialogs===0)window.scrollTo(0,y);});}
     };
   },[]);
-  return <dialog ref={ref} className={'dialog '+(wide?'wide ':'')+(kind?'dialog-'+kind:'')} onCancel={e=>{e.preventDefault();if(!busy)onClose();}} onClick={e=>{if(e.target===ref.current&&!busy)onClose();}} aria-labelledby={titleId}>
+  return <dialog ref={ref} className={'dialog '+(wide?'wide ':'')+(kind?'dialog-'+kind:'')} onCancel={e=>{e.preventDefault();e.stopPropagation();if(!busy)onClose();}} onClick={e=>{if(e.target===ref.current&&!busy)onClose();}} aria-labelledby={titleId}>
     <div className="dialog-inner">
       <header className="dialog-head"><h2 id={titleId}>{title}</h2><button className="btn icon-btn" disabled={busy} onClick={onClose} aria-label="Close dialog">×</button></header>
       {children}

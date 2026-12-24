@@ -1,3 +1,4 @@
+import {thumbnailBucket,thumbPath} from '../../../lib/thumbnails';
 import {db} from '../../../lib/supabase';
 import {guard,json} from '../../../lib/auth';
 export const dynamic='force-dynamic';
@@ -17,6 +18,7 @@ export async function DELETE(req){
   const paths=[...new Set(body.names)].filter(x=>allowed.has(x));
   if(!paths.length)return json({removed:0});
   const result=await db().storage.from('prompt-images').remove(paths);
+  if(!result.error){try{const bucket=await thumbnailBucket();await bucket.remove(paths.map(thumbPath));}catch{}}
   return result.error?json({error:'Storage cleanup failed.'},500):json({removed:result.data?.length||0});
  }catch{return json({error:'Storage cleanup failed.'},400);}
 }
