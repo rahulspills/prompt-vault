@@ -1,1 +1,37 @@
 # Prompt Vault
+
+Your private, Neo-Brutalist AI prompt library. Built for an existing personal Vercel + Supabase project, without paid APIs, paid external services, or laptop installations.
+
+## What's new
+
+- Original logo, solid cream/yellow/lavender palette, bold borders and offset shadows; matching dark theme, responsive grid/list views, accessible native dialogs.
+- Search, filters, 24-card server-side pagination, nested collection paths (created when assigning a prompt); favorites now persist.
+- Before/after slider (one original, up to five results); prompt variables written as `[subject]` or `{style}`; template duplication.
+- Automatic history of the latest 100 content revisions. Restoring a revision records the previous current version.
+- Recoverable Trash and deliberate permanent deletion. Images referenced by active, trash or historical records are retained. Manual unused-storage cleanup excludes references and uploads newer than 24 hours.
+- Complete browser JSON backup with actual images, versions and Trash, plus non-overwriting restore. Legacy URL-only exports also supported if their images still exist.
+- Optional installable PWA, with no offline caching of private data. You can always use the regular website.
+- Server-verified HttpOnly session cookie, expiry (12 hours or remembered for 7 days), login rate limiting, per-request authentication, input checks, secure headers and signed image delivery.
+- Patched Next.js and reproducible dependency lockfile.
+
+## Upgrade from the existing live website (browser only)
+
+**Do not merge/deploy before completing step 1. Do not make the images private before step 3.** These steps preserve existing data and URLs. The migration is additive; it does not drop prompt columns or rows. The live site still uses the old public image route until the upgrade is deployed.
+
+1. Open your existing [Supabase dashboard](https://supabase.com/dashboard), select your existing project, open **SQL Editor → New query**, paste all of [supabase/01-upgrade.sql](supabase/01-upgrade.sql), and click Run. It adds columns, indices, revision triggers, a login limiter and storage cleanup functions; it revokes direct public database access. The old website uses the server-only service role/secret and should still work. Verify this on the existing site. If the schema differs or SQL errors, stop (the migration is transactional) and report the error before continuing.
+2. In [Vercel](https://vercel.com/dashboard), verify the existing project still has `SUPABASE_URL`, `SUPABASE_SECRET_KEY` (service role or server secret, never an anon/public key), and `VAULT_PASSCODE`, set for the intended environment. Use a strong, unique passphrase; existing passcode is accepted and old browser-stored passcodes are removed. Deploy the upgrade branch as a preview if preview deployments are enabled with those variables. **Preview uses the same database if configured that way: don't delete or modify real prompts unnecessarily.** Check unlock, existing images, favorite persistence, adding a test prompt, revision restore and Trash/restore. Download a fresh full backup. If everything is correct, merge the pull request into main and verify the production deployment.
+3. Only after the upgraded production site displays old and new images, run [supabase/02-private-images.sql](supabase/02-private-images.sql) in Supabase SQL Editor. This makes the existing `prompt-images` bucket private and blocks anonymous/client access. Signed image delivery continues to work through the server. Verify the old public storage URLs no longer open without authorization; the vault should still display images. If the upgraded app is rolled back to the old version, its public URLs won't work until the bucket is made public again (which reduces privacy).
+
+All three steps use free existing dashboards, not a terminal. Do not enable billing, add a paid service or upgrade plans just to deploy. Hosting/storage/bandwidth limits still apply and users should check their own account usage.
+
+## Notes and limits
+
+- Single-owner vault, not a multi-user service. Cookies are stateless: signing out clears the current browser session; rotating the passcode or server secret invalidates all existing signed sessions. Signed image URLs expire after 5 minutes, so they can still be used temporarily by someone who has the URL. Private storage protection requires step 3.
+- Uploaded images must be JPEG, PNG, GIF or WebP (real file signatures checked), max 3 MB each. Older larger images can still be viewed and exported, but restore of those files will report a failure rather than silently compress or omit them. New images can be resized in a browser outside the vault if needed. Imported records are not overwritten; failed records are reported and can be retried. Backup is a point-in-time best effort: avoid simultaneous edits while exporting. Large backup files can use significant browser memory and storage bandwidth. Backup JSON includes private data; do not publish it.
+- History keeps the newest 100 revisions per prompt. Trash never auto-purges; permanently delete only after exporting a backup. Use **Backup → Check unused storage** to review and explicitly remove up to 100 unused images older than 24 hours per run. This protects all images referenced in the current database, including history and Trash, but cannot protect old URL-only backups referencing files no longer in the database. Export a full backup first.
+- Folders are collection paths attached to prompts, for example `Design/Portraits`; empty folders aren't stored.
+- PWA installation is optional and depends on the browser/OS; online connection is required. No laptop setup is needed.
+
+## Developer checks (for contributors, not required on your laptop)
+
+Node 22 or newer. `npm ci`, `npm test`, `npm run build`. A local `.env` may be created from `.env.example`; never commit real credentials. For live integration use a dedicated test Supabase project or the existing preview with care.
