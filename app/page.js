@@ -80,6 +80,7 @@ export default function Home() {
   const [shake, setShake] = useState(false);
   const [showAdd, setShowAdd] = useState(false);
   const [selected, setSelected] = useState(null);
+  const [closing, setClosing] = useState(false);
   const [activeImage, setActiveImage] = useState(0);
   const [editing, setEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(null);
@@ -101,7 +102,16 @@ export default function Home() {
     clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => setToast(''), 2200);
   }
-
+function closeModal() {
+  if (closing) return;
+  setClosing(true);
+  setTimeout(() => {
+    setSelected(null);
+    setShowAdd(false);
+    setEditing(false);
+    setClosing(false);
+  }, 200);
+}
   useEffect(() => {
     let link = document.querySelector("link[rel~='icon']");
     if (!link) {
@@ -461,8 +471,8 @@ export default function Home() {
     });
 
   const formPanel = (
-    <div className="overlay" onClick={() => { if (!saving) { setShowAdd(false); setEditing(false); } }}>
-      <form className="drawer" onClick={(e) => e.stopPropagation()} onSubmit={save}>
+  <div className={'overlay' + (closing ? ' closing' : '')} onClick={() => { if (!saving) closeModal(); }}>
+  <form className={'drawer' + (closing ? ' closing' : '')} onClick={(e) => e.stopPropagation()} onSubmit={save}>
         <div className="sheet-handle" />
         <div className="drawer-header">
           <div className="detail-head">
@@ -474,8 +484,7 @@ export default function Home() {
               type="button"
               className="btn btn-icon"
               aria-label="Close form"
-              disabled={saving}
-              onClick={() => { setShowAdd(false); setEditing(false); }}
+              disabled={savingonClick={closeModal}
             >
               ×
             </button>
@@ -857,8 +866,8 @@ export default function Home() {
       {selected && !editing && (() => {
         const modalImages = getImages(selected);
         return (
-          <div className="overlay" onClick={() => setSelected(null)}>
-            <section className="modal" onClick={(e) => e.stopPropagation()}>
+         <div className={'overlay' + (closing ? ' closing' : '')} onClick={closeModal}>
+  <section className={'modal' + (closing ? ' closing' : '')} onClick={(e) => e.stopPropagation()}>
               <div className="sheet-handle" />
               <div className="modal-grid">
                 <div className="gallery">
@@ -892,7 +901,7 @@ export default function Home() {
                 <div className="detail">
                   <div className="detail-head">
                     <h2 className="detail-title">{selected.title}</h2>
-                    <button className="btn btn-icon" aria-label="Close modal" onClick={() => setSelected(null)}>×</button>
+                    <button className="btn btn-icon" aria-label="Close modal" onClick={closeModal}>×</button>
                   </div>
 
                   <div className="meta-grid">
