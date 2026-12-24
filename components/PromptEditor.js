@@ -47,7 +47,7 @@ export default function PromptEditor({record,folders,initialFolder,onClose,onSav
     <label>Collection / folder<input list="vault-collections" maxLength={180} value={form.collection||''} onChange={e=>set('collection',e.target.value)} placeholder="Portraits / Paper art"/><datalist id="vault-collections">{folders.filter(f=>f.name).map(f=><option key={f.name} value={f.name}/>)}</datalist><small>Use / for nested folder paths, or leave blank.</small></label>
     <label>Prompt<textarea required rows={10} maxLength={60000} value={form.prompt_text} onChange={e=>set('prompt_text',e.target.value)} placeholder="Create an image of [subject] in {style}…"/><small>{form.prompt_text.length.toLocaleString()} characters · brackets create reusable variables</small></label>
     <label>Tags<input value={form.tags} onChange={e=>set('tags',e.target.value)} placeholder="portrait, studio, editorial"/></label>
-    <label>Video link<input type="url" value={form.video_url} onChange={e=>set('video_url',e.target.value)} placeholder="https://…"/></label>
+    <label>Source link (optional)<input type="url" value={form.video_url} onChange={e=>set('video_url',e.target.value)} placeholder="https://… (website, video, post)"/></label>
     <label className="check"><input type="checkbox" checked={form.is_favorite} onChange={e=>set('is_favorite',e.target.checked)}/> Favorite this prompt</label>
    </div>
    <div className="editor-media">
@@ -63,3 +63,4 @@ export default function PromptEditor({record,folders,initialFolder,onClose,onSav
   </form>
  </Dialog>;
 }
+
