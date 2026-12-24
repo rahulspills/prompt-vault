@@ -1,87 +1,12 @@
-'use client';
-import {useCallback,useEffect,useRef,useState} from 'react';
-import {request,send,imagesOf,mediaSrc,dateLabel} from '../lib/client.mjs';
-import {downloadBackup,restoreBackup} from '../lib/backup.mjs';
-import PromptEditor from '../components/PromptEditor';
-import PromptDetail from '../components/PromptDetail';
-import Dialog from '../components/Dialog';
-const TABS=[['all','All prompts'],['favorite','★ Favorites'],['image','Image'],['video','Video'],['chat','Chat'],['other','Other'],['trash','Trash']];
-export default function Home(){
- const [session,setSession]=useState('checking'),[theme,setTheme]=useState('light'),[pass,setPass]=useState(''),[remember,setRemember]=useState(false);
- const [tab,setTab]=useState('all'),[folder,setFolder]=useState(null),[folders,setFolders]=useState([]),[search,setSearch]=useState(''),[debounced,setDebounced]=useState(''),[sort,setSort]=useState('newest'),[page,setPage]=useState(0);
- const [items,setItems]=useState([]),[total,setTotal]=useState(0),[refresh,setRefresh]=useState(0),[loading,setLoading]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[toast,setToast]=useState(''),[selected,setSelected]=useState(null),[editor,setEditor]=useState(null),[backup,setBackup]=useState(false),[progress,setProgress]=useState(''),[install,setInstall]=useState(null),[view,setView]=useState('grid');
- const searchRef=useRef(null),toastTimer=useRef(null),sessionEpoch=useRef(0),detailEpoch=useRef(0);
- const notify=useCallback(text=>{setToast(text);clearTimeout(toastTimer.current);toastTimer.current=setTimeout(()=>setToast(''),3800);},[]);
- const lockLocal=useCallback(()=>{sessionEpoch.current++;detailEpoch.current++;setSession('locked');setItems([]);setFolders([]);setTotal(0);setSelected(null);setEditor(null);setBackup(false);setPass('');setMessage('');setProgress('');},[]);
- const handleError=useCallback(e=>{if(e.status===401){lockLocal();setMessage('Session expired. Unlock again.');}else notify(e.message);},[lockLocal,notify]);
- useEffect(()=>{
-  // Remove old insecure browser passcode storage.
-  try{localStorage.removeItem('passcode');sessionStorage.removeItem('passcode');const saved=localStorage.getItem('vault-theme');setTheme(saved==='dark'?'dark':'light');setView(localStorage.getItem('vault-view')==='list'?'list':'grid');}catch{}
-  request('/api/session').then(r=>setSession(r.unlocked?'unlocked':'locked')).catch(()=>setSession('locked'));
-  const listener=e=>{e.preventDefault();setInstall(e);};window.addEventListener('beforeinstallprompt',listener);
-  if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
-  return()=>{window.removeEventListener('beforeinstallprompt',listener);clearTimeout(toastTimer.current);};
- },[]);
- useEffect(()=>{document.documentElement.dataset.theme=theme;try{localStorage.setItem('vault-theme',theme);}catch{}},[theme]);
- useEffect(()=>{try{localStorage.setItem('vault-view',view);}catch{}},[view]);
- useEffect(()=>{const timeout=setTimeout(()=>{setDebounced(search);setPage(0);},280);return()=>clearTimeout(timeout);},[search]);
- useEffect(()=>{
-  if(session!=='unlocked')return;
-  const controller=new AbortController();let live=true;
-  const q=new URLSearchParams({page:String(page),sort,q:debounced});
-  if(tab==='trash')q.set('trash','1');else if(tab==='favorite')q.set('favorite','1');else if(tab!=='all')q.set('type',tab);
-  if(folder!==null&&tab!=='trash')q.set('collection',folder);
-  setLoading(true);setMessage('');
-  request('/api/prompts?'+q,{signal:controller.signal}).then(r=>{if(!live)return;setItems(r.items);setTotal(r.total||0);if(!r.items.length&&page>0)setPage(0);}).catch(e=>{if(live&&e.name!=='AbortError'){if(e.status===401)handleError(e);else {setMessage(e.message);setItems([]);}}}).finally(()=>{if(live)setLoading(false);});
-  return()=>{live=false;controller.abort();};
- },[session,page,tab,folder,debounced,sort,refresh,handleError]);
- useEffect(()=>{if(session!=='unlocked')return;let live=true;request('/api/folders').then(f=>{if(live)setFolders(f);}).catch(e=>{if(live)handleError(e);});return()=>{live=false;};},[session,refresh,handleError]);
- useEffect(()=>{
-  if(session!=='unlocked')return;
-  function key(e){if(selected||editor||backup||e.ctrlKey||e.metaKey||e.altKey||['INPUT','SELECT','TEXTAREA'].includes(document.activeElement?.tagName))return;if(e.key==='/'){e.preventDefault();searchRef.current?.focus();}if(e.key.toLowerCase()==='n'){e.preventDefault();setEditor({});}}
-  window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key);
- },[session,selected,editor,backup]);
- async function unlock(e){e.preventDefault();setBusy(true);setMessage('');try{await send('/api/session','POST',{passcode:pass,remember});setPass('');setSession('unlocked');}catch(e){setMessage(e.message);}finally{setBusy(false);}}
- async function lock(){setBusy(true);try{await send('/api/session','DELETE');lockLocal();notify('Vault locked');}catch(e){handleError(e);}finally{setBusy(false);}}
- async function open(p){const epoch=++detailEpoch.current;try{const data=await request('/api/prompts/'+encodeURIComponent(p.id));if(epoch===detailEpoch.current)setSelected(data);}catch(e){handleError(e);}}
- function closeDetail(){detailEpoch.current++;setSelected(null);}
- function refreshList(){setRefresh(x=>x+1);}
- function changeTab(key){setTab(key);setPage(0);if(key==='trash')setFolder(null);}
- function changeFolder(name){setFolder(name);setTab('all');setPage(0);}
- async function copy(text){try{await navigator.clipboard.writeText(text);notify('Copied to clipboard');}catch{notify('Clipboard unavailable. Select and copy the text manually.');}}
- async function action(p,kind,index){
-  if(busy)return;setBusy(true);const epoch=sessionEpoch.current;
-  try{
-   const url='/api/prompts/'+encodeURIComponent(p.id);
-   const updated=kind==='trash'||kind==='purge'?await send(url+(kind==='purge'?'?permanent=1':''),'DELETE'):await send(url,'PUT',{action:kind,index,is_favorite:!p.is_favorite,updated_at:p.updated_at});
-   if(epoch!==sessionEpoch.current)return;
-   if(['trash','restore','purge'].includes(kind)){closeDetail();notify(kind==='trash'?'Moved to Trash':kind==='purge'?'Prompt permanently deleted':'Prompt restored');}else{setSelected(prev=>prev?.id===p.id?updated:prev);notify(kind==='version'?'Revision restored':updated.is_favorite?'Added to favorites':'Removed from favorites');}
-   refreshList();
-  }catch(e){handleError(e);}finally{setBusy(false);}
- }
- async function runBackup(){setBusy(true);setProgress('Preparing backup…');try{const count=await downloadBackup(setProgress);notify('Backup downloaded: '+count+' prompts');setProgress('');}catch(e){setProgress(e.message);if(e.status===401)handleError(e);}finally{setBusy(false);}}
- async function importFile(e){const file=e.target.files?.[0];e.target.value='';if(!file)return;if(!window.confirm('Restore missing prompts from this backup? Existing prompts will not be overwritten.'))return;setBusy(true);setProgress('Reading backup…');try{const r=await restoreBackup(file,setProgress);setProgress(r.restored+' restored · '+r.skipped+' skipped · '+r.failed.length+' failed'+(r.failed.length?'\n'+r.failed.join('\n'):''));refreshList();}catch(e){setProgress(e.message);}finally{setBusy(false);}}
- async function randomPrompt(){if(!total){notify('No prompts in this view');return;}try{const offset=Math.floor(Math.random()*total);const q=new URLSearchParams({page:String(Math.floor(offset/24)),sort,q:debounced});if(tab==='trash')q.set('trash','1');else if(tab==='favorite')q.set('favorite','1');else if(tab!=='all')q.set('type',tab);if(folder!==null&&tab!=='trash')q.set('collection',folder);const r=await request('/api/prompts?'+q);if(r.items.length)await open(r.items[offset%24]||r.items[0]);}catch(e){handleError(e);}}
- async function cleanStorage(){setBusy(true);setProgress('Checking for unused uploads…');try{const r=await request('/api/maintenance');if(!r.names.length){setProgress('No unused uploads older than 24 hours found.');return;}if(!window.confirm('Delete '+r.names.length+' unreferenced image files? Existing prompts, Trash and revision images are excluded.')){setProgress('Cleanup canceled.');return;}const result=await send('/api/maintenance','DELETE',{names:r.names});setProgress('Removed '+result.removed+' unused images.');}catch(e){setProgress(e.message);}finally{setBusy(false);}}
- async function installApp(){if(!install){notify('Use your browser menu → Install app / Add to Home Screen.');return;}try{await install.prompt();await install.userChoice;setInstall(null);}catch{notify('Install is unavailable on this browser.');}}
- const themeButton=<button className="btn icon-btn" aria-label={'Switch to '+(theme==='light'?'dark':'light')+' theme'} onClick={()=>setTheme(t=>t==='light'?'dark':'light')}>{theme==='light'?'☾':'☀'}</button>;
- if(session!=='unlocked')return <main className="lock-screen"><div className="lock-tools">{themeButton}</div><section className="lock-card"><div className="brand-mark large"><img src="/logo.png" alt="Prompt Vault"/></div><h1>Prompt Vault<span>.</span></h1><p>Your private prompt library.</p>{session==='checking'?<p className="small">Checking your session…</p>:<form onSubmit={unlock}><label>Secret passcode<input type="password" autoComplete="current-password" autoFocus required value={pass} onChange={e=>setPass(e.target.value)} placeholder="Enter your passcode"/></label><label className="check"><input type="checkbox" checked={remember} onChange={e=>setRemember(e.target.checked)}/> Keep unlocked for up to 7 days</label><button className="btn primary block" disabled={busy}>{busy?'Unlocking…':'Unlock vault →'}</button>{message&&<p role="alert" className="notice error">{message}</p>}</form>}<p className="small">Your passcode stays off browser storage.</p></section>{toast&&<div className="toast" role="status">{toast}</div>}</main>;
- return <main className="shell">
-  <header className="topbar"><div className="brand"><div className="brand-mark"><img src="/logo.png" alt=""/></div><div><strong>Prompt Vault<span>.</span></strong><small>Personal prompt library</small></div></div><div className="top-actions">{themeButton}<button className="btn" onClick={()=>{setBackup(true);setProgress('');}}>Backup</button><button className="btn" disabled={busy} onClick={lock}>Lock</button><button className="btn primary desktop-add" onClick={()=>setEditor({})}>+ New prompt</button></div></header>
-  <div className="workspace">
-   <aside className="sidebar"><div className="sidebar-head">LIBRARY</div><nav aria-label="Library views">{TABS.map(([key,label])=><button key={key} className={'nav-item '+(tab===key&&folder===null?'active':'')} onClick={()=>{setFolder(null);changeTab(key);}}>{label}</button>)}</nav><div className="sidebar-head">COLLECTIONS <button className="tiny" aria-label="Create collection by adding prompt" onClick={()=>setEditor({})}>+</button></div><nav aria-label="Collections"><button className={'nav-item '+(folder===''?'active':'')} onClick={()=>changeFolder('')}>Unfiled</button>{folders.filter(f=>f.name).map(f=><button key={f.name} title={f.name} className={'nav-item folder '+(folder===f.name?'active':'')} onClick={()=>changeFolder(f.name)}><span>▰ {f.name.split('/').join(' / ')}</span><small>{f.total}</small></button>)}</nav><button className="btn install-btn" onClick={installApp}>Install web app</button></aside>
-   <section className="library">
-    <div className="page-heading"><div><p className="eyebrow">{folder!==null?'COLLECTION':'YOUR VAULT'}</p><h1>{folder!==null?folder||'Unfiled':TABS.find(t=>t[0]===tab)?.[1]}</h1><p className="small">{total} {total===1?'prompt':'prompts'}{tab==='trash'?' · Recover any item here.':''}</p></div><button className="btn primary mobile-add" onClick={()=>setEditor({})}>+ New prompt</button></div>
-    <div className="toolbar"><label className="search"><span aria-hidden="true">⌕</span><input aria-label="Search prompts, tags and tools" ref={searchRef} value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search prompts, tags, tools…"/>{search&&<button className="tiny" aria-label="Clear search" onClick={()=>setSearch('')}>×</button>}</label><select aria-label="Sort prompts" value={sort} onChange={e=>{setSort(e.target.value);setPage(0);}}><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="az">A → Z</option><option value="favorites">Favorites first</option></select><button className="btn icon-btn" onClick={randomPrompt} aria-label="Surprise me" title="Open random prompt">⚄</button><div className="view-toggle" aria-label="Layout"><button className={'btn icon-btn '+(view==='grid'?'primary':'')} aria-label="Grid view" aria-pressed={view==='grid'} onClick={()=>setView('grid')}>▦</button><button className={'btn icon-btn '+(view==='list'?'primary':'')} aria-label="List view" aria-pressed={view==='list'} onClick={()=>setView('list')}>☰</button></div></div>
-    <div className="mobile-nav"><select aria-label="Library views" value={folder===null?tab:'all'} onChange={e=>{setFolder(null);changeTab(e.target.value);}}>{TABS.map(([k,v])=><option key={k} value={k}>{v}</option>)}</select><select aria-label="Collection" value={folder===null?'__all__':folder} onChange={e=>changeFolder(e.target.value==='__all__'?null:e.target.value)}><option value="__all__">All collections</option><option value="">Unfiled</option>{folders.filter(f=>f.name).map(f=><option key={f.name}>{f.name}</option>)}</select></div>
-    {message&&<div className="notice error" role="alert">{message} <button className="btn" onClick={refreshList}>Retry</button></div>}
-    {loading?<div className="prompt-grid" aria-busy="true">{Array.from({length:8},(_,i)=><div className="card skeleton" key={i}/>)}</div>:!items.length?<div className="empty"><div className="empty-icon">{tab==='trash'?'⌫':search?'⌕':'✳'}</div><h2>{search?'No matches':tab==='trash'?'Trash is empty':'Nothing here yet'}</h2><p>{search?'Try a different search.':tab==='trash'?'Deleted prompts will appear here.':'Add a prompt to build your library.'}</p>{tab!=='trash'&&<button className="btn primary" onClick={()=>search?setSearch(''):setEditor({})}>{search?'Clear search':'+ Add prompt'}</button>}</div>:<div className={'prompt-grid '+(view==='list'?'list-view':'')}>{items.map(p=>{const image=imagesOf(p)[0];return <article className="card" key={p.id}><button className="card-media" onClick={()=>open(p)} aria-label={'Open '+p.title}>{image?<img src={mediaSrc(image)} loading="lazy" decoding="async" alt={p.title}/>:<div className="no-image">{p.prompt_text?.slice(0,180)}</div>}<span className={'type-tag '+p.type}>{p.type}</span>{imagesOf(p).length>1&&<span className="media-count">+{imagesOf(p).length-1}</span>}</button><div className="card-body"><button className="card-title" onClick={()=>open(p)}>{p.title}</button><p className="small card-meta">{p.tool||'No tool'} {p.collection?'· '+p.collection:''}</p><p className="card-preview">{p.prompt_text}</p><div className="tags">{(p.tags||[]).slice(0,2).map((t,i)=><span className="tag" key={i}>{t}</span>)}</div><div className="card-actions">{p.deleted_at?<button className="btn primary block" disabled={busy} onClick={()=>action(p,'restore')}>Restore</button>:<><button className="btn block" onClick={()=>copy(p.prompt_text)}>Copy</button><button className={'btn icon-btn '+(p.is_favorite?'favorite':'')} disabled={busy} aria-label={p.is_favorite?'Remove favorite':'Add favorite'} aria-pressed={!!p.is_favorite} onClick={()=>action(p,'favorite')}>{p.is_favorite?'★':'☆'}</button></>}</div></div></article>;})}</div>}
-    {!loading&&total>24&&<div className="pagination"><button className="btn" disabled={page===0} onClick={()=>{setPage(x=>x-1);window.scrollTo(0,0);}}>← Previous</button><span>Page {page+1} / {Math.ceil(total/24)}</span><button className="btn" disabled={(page+1)*24>=total} onClick={()=>{setPage(x=>x+1);window.scrollTo(0,0);}}>Next →</button></div>}
-   </section>
-  </div>
-  {selected&&!editor&&<PromptDetail key={selected.id} p={selected} onClose={closeDetail} busy={busy} onEdit={()=>setEditor({record:selected})} onTemplate={()=>setEditor({record:selected,template:true})} onFavorite={()=>action(selected,'favorite')} onTrash={()=>action(selected,'trash')} onRestore={()=>action(selected,'restore')} onPurge={()=>action(selected,'purge')} onVersion={i=>action(selected,'version',i)} onCopy={copy}/>}
-  {editor&&<PromptEditor record={editor.record} template={editor.template} folders={folders} initialFolder={folder} onClose={()=>setEditor(null)} onError={handleError} onSave={p=>{setEditor(null);setSelected(p);refreshList();notify('Prompt saved');}}/>}
-  {backup&&<Dialog title="Backup & restore" onClose={()=>setBackup(false)} busy={busy}><div className="backup-panel"><p>Download prompts, previous versions, Trash and their actual images in a single JSON file. Keep it somewhere private.</p><button className="btn primary" disabled={busy} onClick={runBackup}>Download complete backup</button><hr/><p>Restore missing records without overwriting existing ones. Older backups only restore image links that still work.</p><label className="drop">Choose backup JSON<input type="file" accept=".json,application/json" disabled={busy} onChange={importFile}/></label><p className="small">Restoring images uses your existing storage quota. Images above 3 MB cannot be re-uploaded in this version.</p><hr/><p>Review unused uploads older than 24 hours. Images referenced by current prompts, Trash and history are protected.</p><button className="btn" disabled={busy} onClick={cleanStorage}>Check unused storage</button><button className="btn" disabled={busy} onClick={installApp}>Install web app (optional)</button>{progress&&<pre className="notice" role="status">{progress}</pre>}</div></Dialog>}
-  {toast&&<div className="toast" role="status">{toast}</div>}
- </main>;
+import { headers } from 'next/headers';
+import { isAuthed } from '../lib/auth';
+import VaultHome from '../components/VaultHome';
+
+// Validate the signed session on the server before rendering the initial screen.
+// The session cookie stays server-only; the browser receives just a boolean.
+export const dynamic = 'force-dynamic';
+
+export default async function Page() {
+  const requestHeaders = await headers();
+  return <VaultHome initialUnlocked={isAuthed({headers:requestHeaders})}/>;
 }
