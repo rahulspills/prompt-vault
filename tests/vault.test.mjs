@@ -37,3 +37,8 @@ test('source links accept any HTTP website and preserve the legacy database colu
 import {fitDimensions,prepareImage,IMAGE_LIMIT} from '../lib/image-compression.mjs';
 test('mobile compression preserves aspect ratio and never upscales',()=>{assert.deepEqual(fitDimensions(4000,2000,2000),{width:2000,height:1000});assert.deepEqual(fitDimensions(400,800,2560),{width:400,height:800});assert.deepEqual(fitDimensions(100,10000,100),{width:1,height:100});});
 test('compression is opt-in, leaves small files untouched, rejects oversized animated GIF',async()=>{const small={size:IMAGE_LIMIT,type:'image/png'};assert.strictEqual(await prepareImage(small,true),small);await assert.rejects(()=>prepareImage({size:IMAGE_LIMIT+1,type:'image/jpeg'},false),/Enable local compression/);await assert.rejects(()=>prepareImage({size:IMAGE_LIMIT+1,type:'image/gif'},true),/GIF/);});
+
+import {retryTransient} from '../lib/client.mjs';
+test('thumbnail URL uses protected media endpoint and original remains unchanged',()=>{assert.equal(mediaSrc('vault:abc.png',true),'/api/media?path=abc.png&thumb=1');assert.equal(mediaSrc('vault:abc.png'),'/api/media?path=abc.png');});
+test('retry transient failures but not validation errors',async()=>{let n=0;const value=await retryTransient(async()=>{if(++n<3)throw Object.assign(Error('network'),{status:503});return 42;},3,0);assert.equal(value,42);assert.equal(n,3);n=0;await assert.rejects(()=>retryTransient(async()=>{n++;throw Object.assign(Error('invalid'),{status:400});},3,0));assert.equal(n,1);});
+test('local lock marker denies a previously valid session',()=>{const token=makeSession(60);assert.equal(isAuthed(new Request('https://example.com',{headers:{cookie:'vault_session_v2='+token+'; vault_device_locked=1'}})),false);});

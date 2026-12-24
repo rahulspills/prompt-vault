@@ -18,6 +18,7 @@ export async function PUT(req,{params}){
     if(!current)return json({error:'Prompt not found.'},404);
     let change;
     if(body.action==='favorite')change={is_favorite:body.is_favorite===true};
+    else if(body.action==='move'){if(current.deleted_at)return json({error:'Restore from Trash first.'},409);if(typeof body.collection!=='string'||body.collection.length>180)throw new Invalid('Invalid collection.');change={collection:body.collection.split('/').map(v=>v.trim()).filter(Boolean).join('/')};}
     else if(body.action==='restore')change={deleted_at:null};
     else if(body.action==='version'){
       if(current.deleted_at)return json({error:'Restore the prompt from Trash first.'},409);
@@ -49,3 +50,4 @@ export async function DELETE(req,{params}){
   if(error)return json({error:'Could not move prompt to Trash.'},500);
   return data?json({ok:true}):json({error:'Prompt unavailable or already in Trash.'},404);
 }
+
