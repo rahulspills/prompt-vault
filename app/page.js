@@ -484,7 +484,8 @@ function closeModal() {
               type="button"
               className="btn btn-icon"
               aria-label="Close form"
-              disabled={savingonClick={closeModal}
+              disabled={saving}
+              onClick={closeModal}
             >
               ×
             </button>
