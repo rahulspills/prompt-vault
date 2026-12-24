@@ -2,6 +2,7 @@
 import {useState,useEffect} from 'react';
 import Dialog from './Dialog';
 import {imagesOf,mediaSrc,upload,send} from '../lib/client.mjs';
+import {prepareImage} from '../lib/image-compression.mjs';
 const start={type:'image',title:'',prompt_text:'',tool:'Gemini',tags:[],collection:'',is_favorite:false,video_url:'',rating:0};
 function Thumbnail({value,onRemove}){
  const [src,setSrc]=useState('');
@@ -11,15 +12,39 @@ function Thumbnail({value,onRemove}){
 export default function PromptEditor({record,folders,initialFolder,onClose,onSave,onError,template=false}){
  const [form,setForm]=useState(()=>({...start,collection:initialFolder||'',...record,title:template?(record?.title||'')+' (copy)':record?.title||'',tags:(record?.tags||[]).join(', '),video_url:record?.video_url||'',is_favorite:template?false:!!record?.is_favorite}));
  const [result,setResult]=useState(()=>template?[]:imagesOf(record)),[before,setBefore]=useState(()=>template?null:record?.original_image_url||null);
- const [busy,setBusy]=useState(false),[error,setError]=useState('');
+ const [busy,setBusy]=useState(false),[error,setError]=useState(''),[processing,setProcessing]=useState(false),[compress,setCompress]=useState(false),[imageNotice,setImageNotice]=useState('');
  const set=(key,value)=>setForm(p=>({...p,[key]:value}));
- function selectFiles(e,original=false){
-  const picked=[...e.target.files];e.target.value='';
-  if(picked.some(f=>f.size>3*1024*1024)){setError('Select images under 3 MB each.');return;}
-  if(original)setBefore(picked[0]||null);else if(result.length+picked.length>5)setError('Maximum five result images.');else setResult(old=>[...old,...picked]);
+ async function addFiles(picked,original=false){
+  if(busy||processing||!picked.length)return;
+  setError('');setImageNotice('');
+  if(!original&&result.length+picked.length>5){setError('Maximum five result images.');return;}
+  setProcessing(true);
+  try{
+   const ready=[];
+   for(const file of original?picked.slice(0,1):picked){
+    if(!['image/jpeg','image/png','image/gif','image/webp'].includes(file.type))throw new Error('Choose a JPG, PNG, GIF or WebP image.');
+    ready.push(await prepareImage(file,compress));
+   }
+   if(original)setBefore(ready[0]);else setResult(old=>[...old,...ready].slice(0,5));
+   if(ready.some((f,i)=>f!==picked[i]))setImageNotice('Oversized images compressed locally. Originals on your phone are unchanged.');
+  }catch(e){setError(e.message);}finally{setProcessing(false);}
+ }
+ function selectFiles(e,original=false){const picked=[...e.target.files];e.target.value='';addFiles(picked,original);}
+ function pasteImage(e){
+  const files=[...(e.clipboardData?.items||[])].filter(item=>item.kind==='file'&&item.type.startsWith('image/')).map(item=>item.getAsFile()).filter(Boolean);
+  if(files.length){e.preventDefault();addFiles(files);}
+ }
+ async function readClipboard(){
+  try{
+   if(!navigator.clipboard?.read)throw new Error('Clipboard images are not supported by this browser. Use your photo picker or Paste.');
+   const clipboard=await navigator.clipboard.read(),files=[];
+   for(const item of clipboard){const type=item.types.find(t=>['image/png','image/jpeg','image/webp','image/gif'].includes(t));if(type){const blob=await item.getType(type);files.push(new File([blob],'clipboard-'+Date.now()+'.'+type.split('/')[1],{type}));}}
+   if(!files.length)throw new Error('No supported image found on the clipboard.');
+   await addFiles(files);
+  }catch(e){setError(e.message);}
  }
  async function save(e){
-  e.preventDefault();setBusy(true);setError('');
+  e.preventDefault();if(processing||busy)return;setBusy(true);setError('');
   try{
    const uploaded=[];
    for(let i=0;i<result.length;i++){
@@ -39,8 +64,8 @@ export default function PromptEditor({record,folders,initialFolder,onClose,onSav
   }catch(e){setError(e.message);if(e.status===401)onError(e);}
   finally{setBusy(false);}
  }
- return <Dialog title={record?.id&&!template?'Edit prompt':'New prompt'} onClose={onClose} busy={busy} wide>
-  <form className="editor" onSubmit={save}>
+ return <Dialog title={record?.id&&!template?'Edit prompt':'New prompt'} onClose={onClose} busy={busy||processing} wide kind="editor">
+  <form className="editor" onSubmit={save} onPaste={pasteImage}>
    <div className="form-fields">
     <label>Title<input required maxLength={250} value={form.title} onChange={e=>set('title',e.target.value)} placeholder="Premium studio portrait"/></label>
     <div className="form-pair"><label>Type<select value={form.type} onChange={e=>set('type',e.target.value)}>{['image','video','chat','other'].map(t=><option key={t}>{t}</option>)}</select></label><label>AI tool<input maxLength={120} value={form.tool||''} onChange={e=>set('tool',e.target.value)} placeholder="Gemini / ChatGPT"/></label></div>
@@ -51,16 +76,17 @@ export default function PromptEditor({record,folders,initialFolder,onClose,onSav
     <label className="check"><input type="checkbox" checked={form.is_favorite} onChange={e=>set('is_favorite',e.target.checked)}/> Favorite this prompt</label>
    </div>
    <div className="editor-media">
-    <h3>Before image</h3><p className="small">Original or reference for comparison.</p>
-    {before?<Thumbnail value={before} onRemove={()=>setBefore(null)}/>:<label className="drop">+ Add original<input type="file" accept="image/jpeg,image/png,image/gif,image/webp" onChange={e=>selectFiles(e,true)}/></label>}
+    <label className="check compress-option"><input type="checkbox" checked={compress} onChange={e=>setCompress(e.target.checked)} disabled={processing||busy}/> Compress images over 3 MB on this device</label><h3>Before image</h3><p className="small">Original or reference for comparison.</p>
+    {before?<Thumbnail value={before} onRemove={()=>setBefore(null)}/>:<label className="drop">+ Add original<input type="file" accept="image/jpeg,image/png,image/gif,image/webp" disabled={processing||busy} onChange={e=>selectFiles(e,true)}/></label>}
     <h3>Result images <span className="counter">{result.length}/5</span></h3>
     <div className="thumb-grid">{result.map((v,i)=><Thumbnail key={i} value={v} onRemove={()=>setResult(old=>old.filter((_,n)=>i!==n))}/>)}</div>
-    {result.length<5&&<label className="drop">+ Add results<input type="file" multiple accept="image/jpeg,image/png,image/gif,image/webp" onChange={e=>selectFiles(e)}/></label>}
-    <p className="small">JPG, PNG, GIF or WebP · 3 MB each.</p>
+    {result.length<5&&<label className="drop">+ Add results<input type="file" multiple accept="image/jpeg,image/png,image/gif,image/webp" disabled={processing||busy} onChange={e=>selectFiles(e)}/></label>}
+    {result.length<5&&<button className="btn" type="button" disabled={busy||processing} onClick={readClipboard}>Paste image from clipboard</button>}<p className="small">JPG, PNG, GIF or WebP · 3 MB each. Optional compression may reduce resolution; oversized GIFs are not altered.</p>{imageNotice&&<p className="notice" role="status">{imageNotice}</p>}{processing&&<p role="status" className="small">Preparing images…</p>}
    </div>
    {error&&<p className="notice error" role="alert">{error}</p>}
-   <footer className="dialog-foot"><button className="btn" type="button" disabled={busy} onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy}>{busy?'Saving…':'Save prompt'}</button></footer>
+   <footer className="dialog-foot"><button className="btn" type="button" disabled={busy||processing} onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy||processing}>{busy?'Saving…':'Save prompt'}</button></footer>
   </form>
  </Dialog>;
 }
+
 

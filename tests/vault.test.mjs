@@ -33,3 +33,7 @@ test('source links accept any HTTP website and preserve the legacy database colu
  assert.equal(validatePrompt({...base,video_url:''}).video_url,null);
  assert.throws(()=>validatePrompt({...base,video_url:'javascript:alert(1)'}),Invalid);
 });
+
+import {fitDimensions,prepareImage,IMAGE_LIMIT} from '../lib/image-compression.mjs';
+test('mobile compression preserves aspect ratio and never upscales',()=>{assert.deepEqual(fitDimensions(4000,2000,2000),{width:2000,height:1000});assert.deepEqual(fitDimensions(400,800,2560),{width:400,height:800});assert.deepEqual(fitDimensions(100,10000,100),{width:1,height:100});});
+test('compression is opt-in, leaves small files untouched, rejects oversized animated GIF',async()=>{const small={size:IMAGE_LIMIT,type:'image/png'};assert.strictEqual(await prepareImage(small,true),small);await assert.rejects(()=>prepareImage({size:IMAGE_LIMIT+1,type:'image/jpeg'},false),/Enable local compression/);await assert.rejects(()=>prepareImage({size:IMAGE_LIMIT+1,type:'image/gif'},true),/GIF/);});
