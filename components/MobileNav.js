@@ -1,6 +1,18 @@
 'use client';
 export function MobileIcon({name,size=22}){
  const paths={
+  moon:<path d="M20.5 15A9 9 0 0 1 9 3.5 9 9 0 1 0 20.5 15Z"/>,
+  sun:<><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></>,
+  clock:<><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></>,
+  trash:<><path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></>,
+  edit:<><path d="m14 5 5 5M4 20l1-5L16 4a2 2 0 0 1 3 0l1 1a2 2 0 0 1 0 3L9 19Z"/></>,
+  'chevron-right':<path d="m9 6 6 6-6 6"/>,
+  'chevron-left':<path d="m15 6-6 6 6 6"/>,
+  refresh:<><path d="M20 8a8 8 0 1 0 0 8M20 3v5h-5"/></>,
+  download:<><path d="M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4"/></>,
+  storage:<><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.1m-.1 9h.1"/></>,
+  external:<><path d="M13 5h6v6m0-6-9 9M19 13v6H5V5h6"/></>,
+  close:<path d="m6 6 12 12M18 6 6 18"/>,
   lock:<><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></>,
   search:<><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></>,
   copy:<><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></>,
@@ -20,7 +32,7 @@ export function MobileIcon({name,size=22}){
  return <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{paths[name]}</svg>;
 }
 export default function MobileNav({active,onHome,onFolders,onAdd,onFavorites,onSettings}){
- const nav=[['home','Home',onHome],['folder','Folders',onFolders],['add','Add',onAdd],['favorite','Favorites',onFavorites],['settings','Settings',onSettings]];
+ const nav=[['home','Home',onHome],['folder','Folders',onFolders],['add','New',onAdd],['favorite','Favorites',onFavorites],['settings','Settings',onSettings]];
  return <nav className="mobile-bottom-nav" aria-label="Mobile navigation">
   {nav.map(([key,label,action])=><button key={key} type="button" className={'mobile-nav-btn '+(active===key?'active ':'')+(key==='add'?'nav-add':'')} aria-current={active===key?'page':undefined} onClick={action}><span className="mobile-nav-icon"><MobileIcon name={key}/></span><span>{label}</span></button>)}
  </nav>;
