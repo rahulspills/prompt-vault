@@ -69,3 +69,21 @@ test('server updates retain the cover URL only while the original image is uncha
  assert.equal(preservePreview(row,{id:1,image_urls:['vault:a.png'],is_favorite:true}).previewUrl,row.previewUrl);
  assert.equal(preservePreview(row,{id:1,image_urls:['vault:b.png']}).previewUrl,undefined);
 });
+
+import {rememberView,recallView} from '../lib/view-cache.mjs';
+test('small complete gallery views can be revisited until their short TTL expires',()=>{
+ const cache=new Map(),rows=[{id:'a'}];
+ rememberView(cache,'all',rows,1,1000);
+ assert.strictEqual(recallView(cache,'all',1001).items,rows);
+ assert.equal(recallView(cache,'all',46000),null);
+ assert.equal(cache.size,0);
+ rememberView(cache,'partial',rows,30,0);
+ rememberView(cache,'incomplete',rows,2,0);
+ assert.equal(cache.size,0);
+});
+test('gallery snapshots are bounded to eight entries and clearable on lock or mutation',()=>{
+ const cache=new Map();
+ for(let i=0;i<10;i++)rememberView(cache,String(i),[],0,0);
+ assert.equal(cache.size,8);assert.equal(recallView(cache,'0',0),null);
+ cache.clear();assert.equal(recallView(cache,'9',0),null);
+});
