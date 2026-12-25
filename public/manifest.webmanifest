@@ -1,6 +1,6 @@
 {
   "id":"/","name":"Prompt Vault","short_name":"Vault",
   "description":"Your private AI prompt library","start_url":"/","scope":"/",
-  "display":"standalone","background_color":"#f6f4ef","theme_color":"#ffe14d",
+  "display":"standalone","background_color":"#f5f4ed","theme_color":"#181a19",
   "icons":[{"src":"/icon-192.png","sizes":"192x192","type":"image/png"},{"src":"/icon-512.png","sizes":"512x512","type":"image/png"}]
 }

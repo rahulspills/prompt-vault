@@ -42,3 +42,16 @@ import {retryTransient} from '../lib/client.mjs';
 test('thumbnail URL uses protected media endpoint and original remains unchanged',()=>{assert.equal(mediaSrc('vault:abc.png',true),'/api/media?path=abc.png&thumb=1');assert.equal(mediaSrc('vault:abc.png'),'/api/media?path=abc.png');});
 test('retry transient failures but not validation errors',async()=>{let n=0;const value=await retryTransient(async()=>{if(++n<3)throw Object.assign(Error('network'),{status:503});return 42;},3,0);assert.equal(value,42);assert.equal(n,3);n=0;await assert.rejects(()=>retryTransient(async()=>{n++;throw Object.assign(Error('invalid'),{status:400});},3,0));assert.equal(n,1);});
 test('local lock marker denies a previously valid session',()=>{const token=makeSession(60);assert.equal(isAuthed(new Request('https://example.com',{headers:{cookie:'vault_session_v2='+token+'; vault_device_locked=1'}})),false);});
+
+import {wideMobileCards,previewPaths,applyPreviewUrls} from '../lib/gallery.mjs';
+test('mixed gallery preserves sort order and makes text cards compact full-width',()=>{
+ const rows=[{id:1,image_urls:['vault:a.png']},{id:2,prompt_text:'Text'},{id:3,image_urls:['vault:b.png']},{id:4,image_urls:['vault:c.png']},{id:5,original_image_url:'vault:d.png'}];
+ assert.deepEqual([...wideMobileCards(rows)],[1,2,5]);assert.deepEqual([...wideMobileCards(rows,false)],[1,2]);
+ assert.deepEqual(previewPaths(rows),['a.png','b.png','c.png','d.png']);
+});
+test('signed preview updates only rows with matching paths; missing thumbnail uses protected fallback',()=>{
+ const rows=[{id:1,image_urls:['vault:a.png'],previewUrl:null},{id:2,prompt_text:'Text'},{id:3,image_urls:['vault:b.png'],previewUrl:null}];
+ const next=applyPreviewUrls(rows,{'a.png':'https://example.test/signed','b.png':''});
+ assert.equal(next[0].previewUrl,'https://example.test/signed');assert.equal(next[1],rows[1]);assert.equal(next[2].previewUrl,'');assert.equal(rows[0].previewUrl,null);
+ assert.equal(applyPreviewUrls(next,{'a.png':next[0].previewUrl})[0],next[0]);
+});
