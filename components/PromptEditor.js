@@ -23,7 +23,7 @@ export default function PromptEditor({record,folders,initialFolder,onClose,onSav
  function persist(){
   clearTimeout(timer.current);if(!dirty||!draftReady||ceased.current)return queue.current;
   const data=snapshot.current;
-  queue.current=queue.current.catch(()=>{}).then(async()=>{const {versions,search_text,import_key,...safe}=data.form;await writePrivate(draftName,{form:safe,result:await Promise.all(data.result.map(packMedia)),before:await packMedia(data.before)});if(!ceased.current)setDraftStatus('Draft saved on this device');}).catch(()=>{if(!ceased.current)setDraftStatus('Draft not saved — device storage unavailable');});
+  queue.current=queue.current.catch(()=>{}).then(async()=>{const {versions,search_text,import_key,previewUrl,...safe}=data.form;await writePrivate(draftName,{form:safe,result:await Promise.all(data.result.map(packMedia)),before:await packMedia(data.before)});if(!ceased.current)setDraftStatus('Draft saved on this device');}).catch(()=>{if(!ceased.current)setDraftStatus('Draft not saved — device storage unavailable');});
   return queue.current;
  }
  useEffect(()=>{if(!dirty||!draftReady)return;setDraftStatus('Saving draft…');timer.current=setTimeout(persist,350);return()=>clearTimeout(timer.current);},[form,result,before,dirty,draftReady]);
@@ -73,7 +73,7 @@ export default function PromptEditor({record,folders,initialFolder,onClose,onSav
    const oldImage=before&&typeof before!=='string'?await upload(before):before;
    setBefore(oldImage);
    const payload={...form,tags:form.tags.split(',').map(v=>v.trim()).filter(Boolean),image_urls:uploaded,original_image_url:oldImage};
-   delete payload.versions;delete payload.search_text;delete payload.import_key;
+   delete payload.previewUrl;delete payload.versions;delete payload.search_text;delete payload.import_key;
    const editing=record?.id&&!template;
    const saved=await send(editing?'/api/prompts/'+encodeURIComponent(record.id):'/api/prompts',editing?'PUT':'POST',payload);
    ceased.current=true;clearTimeout(timer.current);await queue.current;await removePrivate(draftName).catch(()=>{});onSave(saved);
