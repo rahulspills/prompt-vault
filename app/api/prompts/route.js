@@ -1,5 +1,7 @@
 import { db } from '../../../lib/supabase';
 import { guard,json } from '../../../lib/auth';
+import { signPreviews } from '../../../lib/preview-signing';
+import { previewPaths } from '../../../lib/gallery.mjs';
 import { validatePrompt,versions,Invalid,ID } from '../../../lib/validation.mjs';
 export const dynamic='force-dynamic';
 const FIELDS='id,title,prompt_text,type,tool,tags,collection,image_urls,result_image_url,original_image_url,video_url,is_favorite,rating,created_at,updated_at,deleted_at';
@@ -29,7 +31,9 @@ export async function GET(req) {
     else query=query.order('created_at',{ascending:sort==='oldest'});
     const {data,error,count}=await query.order('id').range(page*limit,(page+1)*limit-1);
     if(error)return json({error:'Cannot load prompts. Confirm database migration.'},503);
-    return json({items:data,total:count,page,limit});
+    // Keep backup payloads unchanged. A bounded signing step avoids a second browser round trip.
+    const previewUrls=!backup&&q.get('previews')==='1'?await signPreviews(previewPaths(data||[])):undefined;
+    return json({items:data,total:count,page,limit,...(previewUrls?{previewUrls}:{})});
   } catch {return json({error:'Could not load prompts.'},500);}
 }
 export async function POST(req) {

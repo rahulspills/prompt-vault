@@ -5,7 +5,7 @@ import {MobileIcon} from './MobileNav';
 export default memo(function PromptCard({p,selected,selecting,blocked,pending,wide,priority,handlers}){
  const image=imagesOf(p)[0]||p.original_image_url;
  const fallback=mediaSrc(image,true), original=mediaSrc(image);
- const src=p.previewUrl===null?null:p.previewUrl||fallback;
+ const src=p.previewUrl||fallback;
  const stage=useRef(null);
  function fail(e){
   const img=e.currentTarget;

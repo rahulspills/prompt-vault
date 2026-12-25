@@ -55,3 +55,17 @@ test('signed preview updates only rows with matching paths; missing thumbnail us
  assert.equal(next[0].previewUrl,'https://example.test/signed');assert.equal(next[1],rows[1]);assert.equal(next[2].previewUrl,'');assert.equal(rows[0].previewUrl,null);
  assert.equal(applyPreviewUrls(next,{'a.png':next[0].previewUrl})[0],next[0]);
 });
+
+import {previewSrc,preservePreview} from '../lib/gallery.mjs';
+test('detail uses the same signed thumbnail as the gallery, with protected fallback for alternate images',()=>{
+ const row={id:1,image_urls:['vault:a.png','vault:b.png'],previewUrl:'https://example.test/cover'};
+ assert.equal(previewSrc(row,'vault:a.png'),row.previewUrl);
+ assert.equal(previewSrc(row,'vault:b.png'),'/api/media?path=b.png&thumb=1');
+ assert.equal(previewSrc({...row,previewUrl:''},'vault:a.png'),'/api/media?path=a.png&thumb=1');
+ assert.equal(mediaSrc('vault:a.png'),'/api/media?path=a.png');
+});
+test('server updates retain the cover URL only while the original image is unchanged',()=>{
+ const row={id:1,image_urls:['vault:a.png'],previewUrl:'https://example.test/cover'};
+ assert.equal(preservePreview(row,{id:1,image_urls:['vault:a.png'],is_favorite:true}).previewUrl,row.previewUrl);
+ assert.equal(preservePreview(row,{id:1,image_urls:['vault:b.png']}).previewUrl,undefined);
+});
