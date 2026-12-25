@@ -472,3 +472,63 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
  .prompt-grid:not(.list-view) .text-card .tags{display:none}
  .prompt-grid:not(.list-view) .text-card .card-actions{grid-column:2;grid-row:2/5;align-self:center;border:0;padding:0}
 }
+
+/* Studio motion: short, interruptible feedback. No scroll-linked effects,
+   persistent promoted layers or layout-property animations. */
+@media (prefers-reduced-motion:no-preference){
+ :root{
+  --motion-press:90ms;
+  --motion-fast:150ms;
+  --motion-enter:190ms;
+  --motion-out:cubic-bezier(.2,.75,.25,1);
+ }
+
+ /* Keep dialog content visible from the first frame; never wait for motion
+    to finish before enabling the controls or starting a media request. */
+ .dialog[open]{animation:studio-dialog-in var(--motion-enter) var(--motion-out)}
+ .dialog[open]::backdrop{animation:studio-backdrop-in var(--motion-fast) ease-out}
+ @keyframes studio-dialog-in{
+  from{opacity:.92;transform:translateY(9px) scale(.987)}
+  to{opacity:1;transform:none}
+ }
+ @keyframes studio-backdrop-in{from{opacity:.65}to{opacity:1}}
+ @media(max-width:850px){
+  .dialog.dialog-detail[open],.dialog.dialog-editor[open],.dialog.dialog-panel[open],.dialog.dialog-viewer[open]{
+   animation:studio-mobile-in var(--motion-enter) var(--motion-out)
+  }
+  @keyframes studio-mobile-in{
+   from{opacity:.94;transform:translateY(12px)}
+   to{opacity:1;transform:none}
+  }
+ }
+
+ /* Small-scale touch feedback; no reflow, shadow animation or hover-only UI. */
+ .btn,.card-more,.category-chip,.nav-item,.panel-row,.thumb-button{
+  transition:transform var(--motion-press) var(--motion-out),background-color var(--motion-fast) ease-out,color var(--motion-fast) ease-out,border-color var(--motion-fast) ease-out
+ }
+ .btn:not(:disabled):active,.card-more:not(:disabled):active,.category-chip:not(:disabled):active,.panel-row:not(:disabled):active,.thumb-button:not(:disabled):active{
+  transform:scale(.97)
+ }
+ .card-title{transition:opacity var(--motion-press) ease-out}
+ .card-title:active{opacity:.72}
+ .card-media img{transition:transform var(--motion-press) var(--motion-out)}
+ .card-media:active img{transform:scale(.985)}
+
+ /* Animate loaded previews only, not placeholders, whole card grids or
+    offscreen scrolling. Images remain visible even during their first frame. */
+ .card-media img[data-preview-loaded="true"]{animation:studio-preview-in var(--motion-fast) ease-out}
+ @keyframes studio-preview-in{from{opacity:.84}to{opacity:1}}
+
+ .mobile-nav-icon{transition:transform var(--motion-fast) var(--motion-out),background-color var(--motion-fast) ease-out,color var(--motion-fast) ease-out}
+ .mobile-nav-btn.active .mobile-nav-icon{animation:studio-nav-select var(--motion-enter) var(--motion-out)}
+ .mobile-nav-btn:active .mobile-nav-icon{transform:scale(.91)}
+ @keyframes studio-nav-select{from{transform:scale(.92)}to{transform:scale(1)}}
+ .card-favorite[aria-busy="true"] svg{animation:studio-favorite var(--motion-enter) var(--motion-out)}
+ @keyframes studio-favorite{0%{transform:scale(.88)}55%{transform:scale(1.13)}100%{transform:scale(1)}}
+
+ .toast{animation:studio-toast-in var(--motion-enter) var(--motion-out)}
+ @keyframes studio-toast-in{
+  from{opacity:.7;transform:translate(-50%,7px)}
+  to{opacity:1;transform:translate(-50%,0)}
+ }
+}
