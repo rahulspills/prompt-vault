@@ -3,7 +3,7 @@ import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {request,send,imagesOf,mediaSrc,patchFavorite,pathOf} from '../lib/client.mjs';
 import {downloadBackup,restoreBackup} from '../lib/backup.mjs';
 import PromptCard from './PromptCard';
-import {coverOf,wideMobileCards,previewPaths,applyPreviewUrls} from '../lib/gallery.mjs';
+import {coverOf,wideMobileCards,preservePreview} from '../lib/gallery.mjs';
 import PromptEditor from './PromptEditor';
 import PromptDetail from './PromptDetail';
 import Dialog from './Dialog';
@@ -62,7 +62,7 @@ export default function VaultHome({initialUnlocked}){
  useEffect(()=>{
   if(session!=='unlocked')return;
   const controller=new AbortController();let live=true;
-  const q=new URLSearchParams({page:String(page),sort,q:debounced});
+  const q=new URLSearchParams({page:String(page),sort,q:debounced,previews:'1'});
   if(tab==='trash')q.set('trash','1');else if(tab==='favorite')q.set('favorite','1');else if(tab==='recent'){if(!recent.length){setItems([]);setTotal(0);setLoading(false);return;}q.set('ids',recent.join(','));}else if(tab!=='all')q.set('type',tab);
   for(const [key,value] of Object.entries(filters))if(value)q.set(key,value);
   if(folder!==null&&tab!=='trash')q.set('collection',folder);
@@ -77,7 +77,12 @@ export default function VaultHome({initialUnlocked}){
    // An older list response must not undo a favorite mutation still being saved.
    const next=r.items.map(p=>{
     const path=pathOf(coverOf(p)),cached=previewCache.current.get(path);
-    if(path)p={...p,previewUrl:cached&&cached.until>Date.now()?cached.url:null};
+    if(path){
+     const signed=r.previewUrls?.[path];
+     const url=cached&&cached.until>Date.now()?cached.url:typeof signed==='string'&&signed.startsWith('https://')?signed:'';
+     if(url&&(!cached||cached.until<=Date.now()))previewCache.current.set(path,{url,until:Date.now()+270000});
+     p={...p,previewUrl:url};
+    }
     const overlay=favoriteOverlay.current.get(p.id);
     if(!overlay)return p;
     if(overlay.pending||(overlay.updated_at&&Date.parse(overlay.updated_at)>Date.parse(p.updated_at||0)))return {...p,is_favorite:overlay.value,...(overlay.updated_at?{updated_at:overlay.updated_at}:{})};
@@ -85,7 +90,8 @@ export default function VaultHome({initialUnlocked}){
     return p;
    }).filter(p=>tab!=='favorite'||p.is_favorite||favoriteInFlight.current.has(p.id));
    if(tab==='recent')next.sort((a,b)=>recent.indexOf(String(a.id))-recent.indexOf(String(b.id)));
-   setItems(prev=>append?Array.from(new Map([...prev,...next].map(p=>[p.id,p])).values()):quiet&&page>0?Array.from(new Map([...prev,...next].map(p=>[p.id,p])).values()):next);setTotal(r.total||0);setMoreError(false);loadPreviews(next);
+   setItems(prev=>append?Array.from(new Map([...prev,...next].map(p=>[p.id,p])).values()):quiet&&page>0?Array.from(new Map([...prev,...next].map(p=>[p.id,p])).values()):next);setTotal(r.total||0);setMoreError(false);
+   while(previewCache.current.size>256)previewCache.current.delete(previewCache.current.keys().next().value);
    if(!r.items.length&&page>0)setPage(Math.max(0,Math.ceil((r.total||0)/24)-1));
   }).catch(e=>{if(live&&e.name!=='AbortError'){if(e.status===401)handleError(e);else if(quiet){if(page>0)setMoreError(true);notify(e.message);}else {setMessage(e.message);setItems([]);}}}).finally(()=>{if(live){setLoading(false);setMoreBusy(false);loadingMore.current=false;refreshing.current=false;setPullDistance(0);}});
   return()=>{live=false;controller.abort();};
@@ -98,20 +104,25 @@ export default function VaultHome({initialUnlocked}){
   function key(e){if(selected||editor||backup||mobilePanel||e.ctrlKey||e.metaKey||e.altKey||['INPUT','SELECT','TEXTAREA'].includes(document.activeElement?.tagName))return;if(e.key==='/'){e.preventDefault();searchRef.current?.focus();}if(e.key.toLowerCase()==='n'){e.preventDefault();setEditor({});}}
   window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key);
  },[session,selected,editor,backup,mobilePanel]);
- async function loadPreviews(rows){
-  const paths=previewPaths(rows).filter(path=>!(previewCache.current.get(path)?.until>Date.now()));if(!paths.length)return;
-  const epoch=sessionEpoch.current,controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),1300);
-  let signed={};
-  try{const r=await request('/api/media/batch',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({paths}),signal:controller.signal});signed=r.urls||{};}catch{}finally{clearTimeout(timeout);}
-  if(epoch!==sessionEpoch.current)return;
-  const urls=Object.create(null);
-  for(const path of paths){const url=typeof signed[path]==='string'&&signed[path].startsWith('https://')?signed[path]:'';urls[path]=url;previewCache.current.set(path,{url,until:Date.now()+(url?270000:30000)});}
-  while(previewCache.current.size>256)previewCache.current.delete(previewCache.current.keys().next().value);
-  setItems(old=>applyPreviewUrls(old,urls));
- }
  async function unlock(e){e.preventDefault();setBusy(true);setMessage('');try{await send('/api/session','POST',{passcode:pass,remember});document.cookie='vault_device_locked=; Path=/; SameSite=Strict; Max-Age=0'+(location.protocol==='https:'?'; Secure':'');setPass('');setLoading(true);setSession('unlocked');}catch(e){setMessage(e.message);}finally{setBusy(false);}}
  async function lock(){setBusy(true);document.cookie='vault_device_locked=1; Path=/; SameSite=Strict; Max-Age=604800'+(location.protocol==='https:'?'; Secure':'');lockLocal();notify('Vault locked');try{await send('/api/session','DELETE');}catch{}finally{setBusy(false);}}
- async function open(p){const epoch=++detailEpoch.current;setSelected(p);setDetailLoading(true);setDetailError('');if(!p.deleted_at)markRecent(p.id);try{const data=await request('/api/prompts/'+encodeURIComponent(p.id));if(epoch===detailEpoch.current){setSelected({...data,previewUrl:p.previewUrl});setDetailLoading(false);}}catch(e){if(epoch===detailEpoch.current){setDetailLoading(false);if(e.status===401)handleError(e);else setDetailError('Could not load the full prompt. Retry to edit or view history.');}}}
+ function open(p){detailEpoch.current++;setSelected(p);setDetailLoading(false);setDetailError('');if(!p.deleted_at)markRecent(p.id);}
+ async function loadHistory(p){
+  if(detailLoading||Array.isArray(p.versions))return;
+  const epoch=detailEpoch.current;setDetailLoading(true);setDetailError('');
+  try{
+   const data=await request('/api/prompts/'+encodeURIComponent(p.id));
+   if(epoch===detailEpoch.current)setSelected(prev=>prev?.id===p.id?preservePreview(prev,data):prev);
+  }catch(e){if(epoch===detailEpoch.current){if(e.status===401)handleError(e);else setDetailError('Could not load history. Please retry.');}}
+  finally{if(epoch===detailEpoch.current)setDetailLoading(false);}
+ }
+ async function editSelected(p){
+  if(busy||detailLoading||favoriteInFlight.current.has(p.id))return;
+  const epoch=detailEpoch.current;setBusy(true);
+  try{const data=await request('/api/prompts/'+encodeURIComponent(p.id));if(epoch!==detailEpoch.current)return;if(data.deleted_at){setSelected(preservePreview(p,data));notify('This prompt is in Trash. Restore it before editing.');return;}const record=preservePreview(p,data);setSelected(record);setEditor({record});}
+  catch(e){if(epoch===detailEpoch.current)handleError(e);}
+  finally{setBusy(false);}
+ }
  function closeDetail(){detailEpoch.current++;setSelected(null);setDetailLoading(false);setDetailError('');}
  function refreshList(){setPage(0);setRefresh(x=>x+1);}
  function changeTab(key){setTab(key);setPage(0);if(key==='trash')setFolder(null);}
@@ -154,7 +165,7 @@ export default function VaultHome({initialUnlocked}){
    favoriteOverlay.current.set(id,{value:updated.is_favorite,updated_at:updated.updated_at,pending:false});
    const view=currentView.current;
    setItems(prev=>prev.map(row=>patch(row,updated.is_favorite,updated.updated_at)).filter(row=>view.tab!=='favorite'||row.id!==id||row.is_favorite));
-   setSelected(prev=>prev?.id===id?updated:prev);
+   setSelected(prev=>prev?.id===id?preservePreview(prev,updated):prev);
    notify(updated.is_favorite?'Added to favorites':'Removed from favorites');
    // Filtered/sorted pages may need a replacement row; reconcile silently.
    if(view.tab==='favorite'||view.sort==='favorites'||view.queryKey!==startingView||view.loading)setReconcile(x=>x+1);
@@ -175,7 +186,7 @@ export default function VaultHome({initialUnlocked}){
    const url='/api/prompts/'+encodeURIComponent(p.id);
    const updated=kind==='trash'||kind==='purge'?await send(url+(kind==='purge'?'?permanent=1':''),'DELETE'):await send(url,'PUT',{action:kind,index,is_favorite:!p.is_favorite,updated_at:p.updated_at});
    if(epoch!==sessionEpoch.current)return;
-   if(['trash','restore','purge'].includes(kind)){closeDetail();notify(kind==='trash'?'Moved to Trash':kind==='purge'?'Prompt permanently deleted':'Prompt restored');}else{setSelected(prev=>prev?.id===p.id?updated:prev);notify(kind==='version'?'Revision restored':updated.is_favorite?'Added to favorites':'Removed from favorites');}
+   if(['trash','restore','purge'].includes(kind)){closeDetail();notify(kind==='trash'?'Moved to Trash':kind==='purge'?'Prompt permanently deleted':'Prompt restored');}else{setSelected(prev=>prev?.id===p.id?preservePreview(prev,updated):prev);notify(kind==='version'?'Revision restored':updated.is_favorite?'Added to favorites':'Removed from favorites');}
    refreshList();
   }catch(e){handleError(e);}finally{setBusy(false);}
  }
@@ -199,7 +210,7 @@ export default function VaultHome({initialUnlocked}){
     {folder!==null&&<div className="mobile-folder-context"><MobileIcon name="folder" size={18}/><span>{folder||'Unfiled'}</span><button className="tiny" aria-label="Clear collection" onClick={()=>mobileGo('all')}>×</button></div>}
     {selecting&&<div className="selection-bar"><strong>{selection.length} selected</strong><button className="btn" onClick={()=>setSelection(items.map(p=>p.id))}>All loaded</button><button className="btn" onClick={()=>bulk('favorite')} disabled={!selection.length||busy}>★</button><button className="btn" disabled={!selection.length||busy} onClick={()=>{setDestination('');setMobilePanel('move');}}>Move</button><button className="btn danger" disabled={!selection.length||busy} onClick={()=>bulk('trash')}>Trash</button><button className="btn" onClick={()=>{setSelecting(false);setSelection([]);}}>Done</button></div>}
     {message&&<div className="notice error" role="alert">{message} <button className="btn" onClick={refreshList}>Retry</button></div>}
-    {loading?<div className={'prompt-grid mobile-cols-'+mobileColumns} aria-busy="true">{Array.from({length:4},(_,i)=><div className="card skeleton" key={i}/>)}</div>:!items.length?<div className="empty"><div className="empty-icon">{tab==='trash'?'⌫':search?'⌕':'✳'}</div><h2>{(search||Object.values(filters).some(Boolean))?'No matches':tab==='trash'?'Trash is empty':'Nothing here yet'}</h2><p>{search?'Try a different search.':tab==='trash'?'Deleted prompts will appear here.':'Add a prompt to build your library.'}</p>{tab!=='trash'&&<button className="btn primary" onClick={()=>search?setSearch(''):setEditor({})}>{search?'Clear search':'+ Add prompt'}</button>}</div>:<div className={'prompt-grid mobile-cols-'+mobileColumns+' '+(view==='list'?'list-view':'')}>{items.map((p,i)=><PromptCard key={p.id} p={p} selected={selectedIds.has(p.id)} selecting={selecting} blocked={busy} pending={favoritePending.has(p.id)} wide={wideCards.has(p.id)} priority={i<2} handlers={galleryHandlers}/>)}</div>}
+    {loading?<div className={'prompt-grid mobile-cols-'+mobileColumns} aria-busy="true">{Array.from({length:4},(_,i)=><div className="card skeleton" key={i}/>)}</div>:!items.length?<div className="empty"><div className="empty-icon">{tab==='trash'?'⌫':search?'⌕':'✳'}</div><h2>{(search||Object.values(filters).some(Boolean))?'No matches':tab==='trash'?'Trash is empty':'Nothing here yet'}</h2><p>{search?'Try a different search.':tab==='trash'?'Deleted prompts will appear here.':'Add a prompt to build your library.'}</p>{tab!=='trash'&&<button className="btn primary" onClick={()=>search?setSearch(''):setEditor({})}>{search?'Clear search':'+ Add prompt'}</button>}</div>:<div className={'prompt-grid mobile-cols-'+mobileColumns+' '+(view==='list'?'list-view':'')}>{items.map((p,i)=><PromptCard key={p.id} p={p} selected={selectedIds.has(p.id)} selecting={selecting} blocked={busy} pending={favoritePending.has(p.id)} wide={wideCards.has(p.id)} priority={i<4&&!!coverOf(p)} handlers={galleryHandlers}/>)}</div>}
     {!loading&&((page+1)*24<total||moreBusy||moreError)&&<div ref={sentinel} className="pagination"><button className="btn block" disabled={moreBusy} onClick={()=>{if(!loadingMore.current){loadingMore.current=true;if(moreError){setMoreError(false);setReconcile(n=>n+1);}else setPage(n=>n+1);}}}>{moreBusy?'Loading more…':moreError?'Retry loading more':'Load more prompts'}</button></div>}
     {items.length>0&&items.length<total&&<p className="small loaded-count">{items.length} of {total} prompts</p>}
    </section>
@@ -213,8 +224,8 @@ export default function VaultHome({initialUnlocked}){
   {mobilePanel==='move'&&<Dialog title="Move selected prompts" kind="panel" onClose={()=>setMobilePanel(null)}><div className="mobile-panel"><label>Destination folder<input list="move-folders" value={destination} onChange={e=>setDestination(e.target.value)} maxLength={180} placeholder="Leave blank to unfile"/></label><datalist id="move-folders">{folders.map(f=><option key={f.name} value={f.name}/>)}</datalist><button className="btn primary" disabled={busy} onClick={()=>bulk('move')}>Move {selection.length} prompts</button></div></Dialog>}
   {folderAction&&<Dialog title="Manage folder" kind="panel" busy={busy} onClose={()=>setFolderAction(null)}><div className="mobile-panel"><p>Rename or merge <strong>{folderAction}</strong>. Only prompts in this exact folder are moved; Trash and nested folders are unchanged. Leave blank to unfile.</p><label>New folder name<input value={destination} onChange={e=>setDestination(e.target.value)} maxLength={180}/></label><button className="btn primary" disabled={busy} onClick={renameFolder}>Move / rename folder</button></div></Dialog>}
   {quick&&<Dialog title={quick.title} kind="panel" onClose={()=>setQuick(null)}><div className="mobile-panel"><button className="panel-row" onClick={()=>{const p=quick;setQuick(null);copy(p.prompt_text,p.id);}}>Copy prompt</button><button className="panel-row" onClick={async()=>{const p=quick;setQuick(null);try{setEditor({record:await request('/api/prompts/'+encodeURIComponent(p.id))});}catch(e){handleError(e);}}}>Edit prompt</button><button className="panel-row" onClick={async()=>{const p=quick;setQuick(null);try{setEditor({record:await request('/api/prompts/'+encodeURIComponent(p.id)),template:true});}catch(e){handleError(e);}}}>Duplicate prompt</button><button className="panel-row" onClick={()=>{setSelection([quick.id]);setSelecting(true);setQuick(null);}}>Select prompt</button><button className="panel-row" onClick={()=>{const p=quick;setQuick(null);toggleFavorite(p);}}>{quick.is_favorite?'Remove favorite':'Add favorite'}</button><button className="btn danger" onClick={()=>{const p=quick;setQuick(null);if(window.confirm('Move this prompt to Trash?'))action(p,'trash');}}>Move to Trash</button></div></Dialog>}
-  {selected&&!editor&&<PromptDetail key={selected.id} p={selected} onClose={closeDetail} loading={detailLoading} detailError={detailError} onRetry={()=>open(selected)} busy={busy||favoritePending.has(selected.id)||detailLoading||!!detailError} onEdit={()=>setEditor({record:selected})} onTemplate={()=>setEditor({record:selected,template:true})} onFavorite={()=>toggleFavorite(selected)} onTrash={()=>action(selected,'trash')} onRestore={()=>action(selected,'restore')} onPurge={()=>action(selected,'purge')} onVersion={i=>action(selected,'version',i)} onCopy={text=>copy(text,selected.id)}/>}
-  {editor&&<PromptEditor record={editor.record} template={editor.template} folders={folders} initialFolder={folder} onClose={()=>setEditor(null)} onError={handleError} onSave={p=>{setEditor(null);setSelected(p);refreshList();notify('Prompt saved');}}/>}
+  {selected&&!editor&&<PromptDetail key={selected.id} p={selected} onClose={closeDetail} loading={detailLoading} detailError={detailError} onRetry={()=>loadHistory(selected)} onLoadHistory={()=>loadHistory(selected)} busy={busy||favoritePending.has(selected.id)||detailLoading} onEdit={()=>editSelected(selected)} onTemplate={()=>setEditor({record:selected,template:true})} onFavorite={()=>toggleFavorite(selected)} onTrash={()=>action(selected,'trash')} onRestore={()=>action(selected,'restore')} onPurge={()=>action(selected,'purge')} onVersion={i=>action(selected,'version',i)} onCopy={text=>copy(text,selected.id)}/>}
+  {editor&&<PromptEditor record={editor.record} template={editor.template} folders={folders} initialFolder={folder} onClose={()=>setEditor(null)} onError={handleError} onSave={p=>{setEditor(null);setSelected(prev=>prev?preservePreview(prev,p):p);refreshList();notify('Prompt saved');}}/>}
   {backup&&<Dialog title="Backup & restore" onClose={()=>setBackup(false)} busy={busy} kind="panel"><div className="backup-panel"><p>Download a compressed, complete backup of prompts, history, Trash and images. Keep it somewhere private.</p><button className="btn primary" disabled={busy} onClick={runBackup}>Download complete backup</button><hr/><p>Restore missing records without overwriting existing ones. Older backups only restore image links that still work.</p><label className="drop">Choose backup file<input type="file" accept=".json,.pvbackup,.gz,application/json,application/gzip" disabled={busy} onChange={importFile}/></label><p className="small">Restoring images uses your existing storage quota. Images above 3 MB cannot be re-uploaded in this version.</p><hr/><p>Review unused uploads older than 24 hours. Images referenced by current prompts, Trash and history are protected.</p><button className="btn" disabled={busy} onClick={cleanStorage}>Check unused storage</button><button className="btn" disabled={busy} onClick={installApp}>Install web app (optional)</button>{progress&&<pre className="notice" role="status">{progress}</pre>}</div></Dialog>}
   {toast&&<div className="toast" role="status">{toast}</div>}
  </main>;
