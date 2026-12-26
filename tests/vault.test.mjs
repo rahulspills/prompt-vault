@@ -120,7 +120,7 @@ test('NVIDIA lab requires both an opt-in flag and private key and accepts only e
 });
 test('AI tasks always use one fixed model, bounded output, no tool calls or external image URL',()=>{
  for(const task of Object.keys(AI_TASKS)){
-  const body=buildLabRequest(validateLabInput({task,text:'sample',consent:true,...(task==='image'?{image:'data:image/png;base64,AAAA'}:{})}));
+  const body=buildLabRequest(validateLabInput({task,text:'sample',consent:true,...(task==='image'?{image:'data:image/png;base64,AAAA'}:{}),...(task==='customize'?{instruction:'Make it shorter'}:{}),...(task==='optimize'?{platform:'Gemini'}:{})}));
   assert.equal(body.model,AI_MODEL);assert.equal(body.stream,false);assert.equal(body.chat_template_kwargs.enable_thinking,false);assert.ok(body.max_tokens<=1200);assert.equal(body.tools,undefined);
  }
  assert.equal(AI_ENDPOINT,'https://integrate.api.nvidia.com/v1/chat/completions');
@@ -171,4 +171,40 @@ test('vision errors distinguish provider rejection, payload limits and outages w
  assert.match(providerError(503,'image'),/HTTP 503/);
  assert.match(providerError(402,'image'),/no paid fallback/);
  assert.equal(providerError(500,'title'),'NVIDIA could not complete the request. Try again manually later.');
+});
+
+import {parseStructuredResult,AI_OPTIMIZER_TOOLS} from '../lib/ai-lab.mjs';
+test('customizer and optimizer require explicit valid options without changing original text tasks',()=>{
+ const base={text:'Create a [color] vase',consent:true};
+ assert.throws(()=>validateLabInput({...base,task:'customize'}),/customization instruction/);
+ assert.throws(()=>validateLabInput({...base,task:'customize',instruction:'x'.repeat(1501)}),/customization instruction/);
+ const input=validateLabInput({...base,task:'customize',instruction:'  Make it shorter  '});
+ assert.equal(input.instruction,'Make it shorter');
+ assert.match(buildLabRequest(input).messages[1].content,/Customization instruction[\s\S]*Make it shorter/);
+ for(const platform of AI_OPTIMIZER_TOOLS){
+  const payload=buildLabRequest(validateLabInput({...base,task:'optimize',platform}));
+  assert.match(payload.messages[1].content,new RegExp('Target AI tool: '+platform));
+ }
+ assert.throws(()=>validateLabInput({...base,task:'optimize',platform:'unknown'}),/supported target/);
+ assert.throws(()=>validateLabInput({...base,task:'title',instruction:'unexpected'}),/Only AI Customizer/);
+});
+test('smart fill validates bounded metadata, normalizes tags and never returns arbitrary model fields',()=>{
+ const value={title:'Studio portrait',tags:['portrait','studio','studio'],category:'Photography / Portraits',tool:'Gemini',is_favorite:true};
+ const result=parseStructuredResult('smartfill',JSON.stringify(value));
+ assert.deepEqual(result,{title:value.title,tags:['portrait','studio'],category:value.category,tool:value.tool});
+ assert.throws(()=>parseStructuredResult('smartfill',JSON.stringify({...value,tags:['one,two']})),/Invalid tag/);
+ assert.throws(()=>parseStructuredResult('smartfill',JSON.stringify({...value,title:'x'.repeat(101)})),/Invalid suggestion/);
+ assert.throws(()=>parseStructuredResult('smartfill','bad json'));
+ const answer=readLabResponse({choices:[{message:{content:JSON.stringify(value)},finish_reason:'stop'}]},'smartfill');
+ assert.deepEqual(answer.structured,result);
+ assert.match(answer.output,/Title: Studio portrait/);
+ assert.throws(()=>readLabResponse({choices:[{message:{content:JSON.stringify(value)},finish_reason:'length'}]},'smartfill'),/Incomplete/);
+});
+test('variations require exactly three distinct complete prompts and support fenced JSON',()=>{
+ const list=[{title:'One',prompt:'First sample'},{title:'Two',prompt:'Second sample'},{title:'Three',prompt:'Third sample'}];
+ const content='\x60\x60\x60json\n'+JSON.stringify({variations:list})+'\n\x60\x60\x60';
+ const answer=readLabResponse({choices:[{message:{content},finish_reason:'stop'}]},'variations');
+ assert.deepEqual(answer.structured,{variations:list});
+ assert.throws(()=>parseStructuredResult('variations',JSON.stringify({variations:list.slice(0,2)})),/three/);
+ assert.throws(()=>parseStructuredResult('variations',JSON.stringify({variations:[list[0],list[0],list[1]]})),/distinct/);
 });
