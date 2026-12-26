@@ -17,9 +17,9 @@ export default function PromptEditor({record,folders,initialFolder,onClose,onSav
  const [form,setForm]=useState(()=>({...start,collection:initialFolder||'',...record,title:template?(record?.title||'')+' (copy)':record?.title||'',tags:(record?.tags||[]).join(', '),video_url:record?.video_url||'',is_favorite:template?false:!!record?.is_favorite}));
  const [result,setResult]=useState(()=>template?[]:imagesOf(record)),[before,setBefore]=useState(()=>template?null:record?.original_image_url||null);
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[processing,setProcessing]=useState(false),[compress,setCompress]=useState(false),[imageNotice,setImageNotice]=useState('');
- const [draftStatus,setDraftStatus]=useState('Checking draft…'),[draftReady,setDraftReady]=useState(false),[dirty,setDirty]=useState(false),[reference,setReference]=useState(null),[aiLab,setAiLab]=useState(false);
+ const [draftStatus,setDraftStatus]=useState('Checking draft…'),[draftReady,setDraftReady]=useState(false),[dirty,setDirty]=useState(false),[reference,setReference]=useState(null),[aiLab,setAiLab]=useState(null);
  const draftName='draft:'+ (template?'copy:'+record?.id:record?.id?'edit:'+record.id:'new');
- const queue=useRef(Promise.resolve()), timer=useRef(null), snapshot=useRef(null), ceased=useRef(false);
+ const queue=useRef(Promise.resolve()), timer=useRef(null), snapshot=useRef(null), ceased=useRef(false), metadataPanel=useRef(null), mediaPanel=useRef(null);
  snapshot.current={form,result,before};
  useEffect(()=>{let live=true;warmPrivateKey().then(()=>readPrivate(draftName)).then(d=>{if(!live)return;if(d&&window.confirm('Recover your unfinished prompt draft?')){setForm(d.form);setResult(d.result.map(unpackMedia));setBefore(unpackMedia(d.before));setDirty(true);setDraftStatus('Draft recovered');}else if(d){return removePrivate(draftName).then(()=>{if(live)setDraftStatus('Draft discarded');});}else setDraftStatus('Draft recovery enabled');}).catch(()=>{if(live)setDraftStatus('Draft recovery unavailable on this device');}).finally(()=>{if(live)setDraftReady(true);});return()=>{live=false;clearTimeout(timer.current);};},[draftName]);
  function persist(){
@@ -34,7 +34,7 @@ export default function PromptEditor({record,folders,initialFolder,onClose,onSav
  const set=(key,value)=>{setDirty(true);setForm(p=>({...p,[key]:value}));};
  async function addFiles(picked,original=false){
   if(busy||processing||!picked.length)return;
-  setError('');setImageNotice('');
+  setError('');setImageNotice('');if(mediaPanel.current)mediaPanel.current.open=true;
   if(!original&&result.length+picked.length>5){setError('Maximum five result images.');return;}
   setProcessing(true);
   try{
@@ -83,34 +83,51 @@ export default function PromptEditor({record,folders,initialFolder,onClose,onSav
   finally{setBusy(false);}
  }
  return <Dialog title={record?.id&&!template?'Edit prompt':'New prompt'} onClose={close} busy={busy||processing||!draftReady} wide kind="editor">
-  <form className="editor" onSubmit={save} onPaste={pasteImage}>
-   <div className="form-fields"><p className="draft-status small" role="status">{draftStatus}</p>
+  <form className="editor compact-prompt-editor" onSubmit={save} onPaste={pasteImage} onInvalidCapture={e=>{const panel=e.target.closest('details');if(panel)panel.open=true;}}>
+   <div className="form-fields">
+    <p className="editor-draft-line small" role="status">{draftStatus}</p>
     <label>Title<input required maxLength={250} value={form.title} onChange={e=>set('title',e.target.value)} placeholder="Premium studio portrait"/></label>
-    <div className="form-pair"><label>Type<select value={form.type} onChange={e=>set('type',e.target.value)}>{['image','video','chat','other'].map(t=><option key={t}>{t}</option>)}</select></label><label>AI tool<input maxLength={120} value={form.tool||''} onChange={e=>set('tool',e.target.value)} placeholder="Gemini / ChatGPT"/></label></div>
-    <label>Collection / folder<input list="vault-collections" maxLength={180} value={form.collection||''} onChange={e=>set('collection',e.target.value)} placeholder="Portraits / Paper art"/><datalist id="vault-collections">{folders.filter(f=>f.name).map(f=><option key={f.name} value={f.name}/>)}</datalist><small>Use / for nested folder paths, or leave blank.</small></label>
-    <label>Prompt<textarea required rows={10} maxLength={60000} value={form.prompt_text} onChange={e=>set('prompt_text',e.target.value)} placeholder="Create an image of [subject] in {style}…"/><small>{form.prompt_text.length.toLocaleString()} characters · brackets create reusable variables</small></label>
-    <button type="button" className="btn ai-editor-btn" disabled={busy||processing||!draftReady} onClick={()=>setAiLab(true)}>✦ AI suggestions (testing)</button>
-    <label>Tags<input value={form.tags} onChange={e=>set('tags',e.target.value)} placeholder="portrait, studio, editorial"/></label>
-    <label>Source link (optional)<input type="url" value={form.video_url} onChange={e=>set('video_url',e.target.value)} placeholder="https://… (website, video, post)"/></label>
-    <label>Rating<select value={form.rating||0} onChange={e=>set('rating',Number(e.target.value))}>{[0,1,2,3,4,5].map(n=><option key={n} value={n}>{n?'★'.repeat(n):'Not rated'}</option>)}</select></label><label className="check"><input type="checkbox" checked={form.is_favorite} onChange={e=>set('is_favorite',e.target.checked)}/> Favorite this prompt</label>
+    <label>Prompt<textarea required rows={6} maxLength={60000} value={form.prompt_text} onChange={e=>set('prompt_text',e.target.value)} placeholder="Create an image of [subject] in {style}…"/><small>{form.prompt_text.length.toLocaleString()} characters · [variables] work in Builder</small></label>
+    <section className="editor-ai-tools" aria-label="AI tools">
+     <div className="editor-ai-heading"><strong>✦ AI tools</strong><small>NVIDIA · testing</small></div>
+     <div className="editor-ai-actions">
+      <button type="button" className="btn" disabled={busy||processing||!draftReady} onClick={()=>setAiLab('improve')}>Improve</button>
+      <button type="button" className="btn" disabled={busy||processing||!draftReady} onClick={()=>setAiLab('builder')}>AI Builder</button>
+      <button type="button" className="btn" disabled={busy||processing||!draftReady} onClick={()=>setAiLab('all')}>More AI</button>
+     </div>
+    </section>
+    <details className="editor-disclosure" ref={metadataPanel}>
+     <summary><span>Prompt details<small>{[form.type,form.tool,form.collection||'No folder'].filter(Boolean).join(' · ')}</small></span><span className="disclosure-chevron" aria-hidden="true">⌄</span></summary>
+     <div className="editor-disclosure-content">
+      <div className="form-pair"><label>Type<select value={form.type} onChange={e=>set('type',e.target.value)}>{['image','video','chat','other'].map(t=><option key={t}>{t}</option>)}</select></label><label>AI tool<input maxLength={120} value={form.tool||''} onChange={e=>set('tool',e.target.value)} placeholder="Gemini / ChatGPT"/></label></div>
+      <label>Collection / folder<input list="vault-collections" maxLength={180} value={form.collection||''} onChange={e=>set('collection',e.target.value)} placeholder="Portraits / Paper art"/><datalist id="vault-collections">{folders.filter(f=>f.name).map(f=><option key={f.name} value={f.name}/>)}</datalist><small>Use / for nested folder paths, or leave blank.</small></label>
+      <label>Tags<input value={form.tags} onChange={e=>set('tags',e.target.value)} placeholder="portrait, studio, editorial"/></label>
+      <label>Source link (optional)<input type="url" value={form.video_url} onChange={e=>set('video_url',e.target.value)} placeholder="https://… (website, video, post)"/></label>
+      <label>Rating<select value={form.rating||0} onChange={e=>set('rating',Number(e.target.value))}>{[0,1,2,3,4,5].map(n=><option key={n} value={n}>{n?'★'.repeat(n):'Not rated'}</option>)}</select></label>
+      <label className="check"><input type="checkbox" checked={form.is_favorite} onChange={e=>set('is_favorite',e.target.checked)}/> Favorite this prompt</label>
+     </div>
+    </details>
    </div>
-   <div className="editor-media">
+   <details className="editor-disclosure editor-media-disclosure" ref={mediaPanel}>
+    <summary><span>Images<small>{result.length}/5 results · {before?'Before image added':'No before image'}{processing?' · Preparing…':''}</small></span><span className="disclosure-chevron" aria-hidden="true">⌄</span></summary>
+    <div className="editor-media">
     <label className="check compress-option"><input type="checkbox" checked={compress} onChange={e=>setCompress(e.target.checked)} disabled={processing||busy}/> Compress images over 3 MB on this device</label><h3>Before image</h3><p className="small">Original or reference for comparison.</p>
-    {before?<Thumbnail value={before} onRemove={()=>{setDirty(true);setBefore(null);}}/>:<label className="drop">+ Add original<input type="file" accept="image/jpeg,image/png,image/gif,image/webp" disabled={processing||busy} onChange={e=>selectFiles(e,true)}/></label>}
+    {before?<Thumbnail value={before} onRemove={()=>{setDirty(true);setBefore(null);}}/>:<label className="drop compact-upload">+ Add original<input aria-label="Add original image" type="file" accept="image/jpeg,image/png,image/gif,image/webp" disabled={processing||busy} onChange={e=>selectFiles(e,true)}/></label>}
     <button type="button" className="btn" disabled={busy||processing} onClick={()=>setReference('before')}>Choose saved reference</button><h3>Result images <span className="counter">{result.length}/5</span></h3>
     <div className="thumb-grid">{result.map((v,i)=><Thumbnail key={i} value={v} onRemove={()=>{setDirty(true);setResult(old=>old.filter((_,n)=>i!==n));}}/>)}</div>
-    {result.length<5&&<label className="drop">+ Add results<input type="file" multiple accept="image/jpeg,image/png,image/gif,image/webp" disabled={processing||busy} onChange={e=>selectFiles(e)}/></label>}
+    {result.length<5&&<label className="drop compact-upload">+ Add results<input aria-label="Add result images" type="file" multiple accept="image/jpeg,image/png,image/gif,image/webp" disabled={processing||busy} onChange={e=>selectFiles(e)}/></label>}
     {result.length<5&&<button className="btn" type="button" disabled={busy||processing} onClick={()=>setReference('result')}>Reuse saved image</button>}{result.length<5&&<button className="btn" type="button" disabled={busy||processing} onClick={readClipboard}>Paste image from clipboard</button>}<p className="small">JPG, PNG, GIF or WebP · 3 MB each. Optional compression may reduce resolution; oversized GIFs are not altered.</p>{imageNotice&&<p className="notice" role="status">{imageNotice}</p>}{processing&&<p role="status" className="small">Preparing images…</p>}
-   </div>
+    </div>
+   </details>
    {error&&<p className="notice error" role="alert">{error}</p>}
    <footer className="dialog-foot"><button className="btn" type="button" disabled={busy||processing} onClick={close}>Close</button><button className="btn primary" disabled={busy||processing||!draftReady}>{busy?'Saving…':'Save prompt'}</button></footer>
-  </form>{aiLab&&<AILab initialText={form.prompt_text} initialTask="improve" allowedTasks={['title','tags','category','improve','builder','image','ideas']} onClose={()=>setAiLab(false)} onError={onError} onApply={(target,value)=>{
+  </form>{aiLab&&<AILab initialText={form.prompt_text} initialTask={aiLab==='all'?'title':aiLab} allowedTasks={aiLab==='all'?['title','tags','category','improve','builder','image','ideas']:[aiLab]} dialogTitle={aiLab==='builder'?'AI Builder':aiLab==='improve'?'Improve prompt':'AI Tools'} onClose={()=>setAiLab(null)} onError={onError} onApply={(target,value)=>{
  const key=({title:'title',tags:'tags',category:'collection',prompt:'prompt_text'})[target];
  if(!key)return;
  if(key==='title')value=value.slice(0,250);
  if(key==='collection')value=value.slice(0,180);
  if(key==='tags')value=value.split(',').map(t=>t.trim().slice(0,80)).filter(Boolean).slice(0,25).join(', ');
- set(key,value);
+ set(key,value);if(key==='title'||key==='tags'||key==='collection')if(metadataPanel.current)metadataPanel.current.open=true;
  }}/>}
    {reference&&<ReferenceLibrary onClose={()=>setReference(null)} onPick={value=>{setDirty(true);if(reference==='before')setBefore(value);else setResult(old=>[...old,value].slice(0,5));setReference(null);}}/>}
  </Dialog>;

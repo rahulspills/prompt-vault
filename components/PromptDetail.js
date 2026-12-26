@@ -1,6 +1,8 @@
 'use client';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import Dialog from './Dialog';
+import dynamic from 'next/dynamic';
+const AILab=dynamic(()=>import('./AILab'));
 import ImageViewer from './ImageViewer';
 import {previewSrc} from '../lib/gallery.mjs';
 import {MobileIcon} from './MobileNav';
@@ -8,14 +10,16 @@ import {imagesOf,mediaSrc,variables,fillPrompt,dateLabel} from '../lib/client.mj
 function highlighted(text){
  return (text||'').split(/(\[[^\]\n]+\]|\{[^}\n]+\})/g).map((part,i)=>/^(\[.+\]|\{.+\})$/.test(part)?<mark className="classic-prompt-var" key={i}>{part}</mark>:part);
 }
-export default function PromptDetail({p,onClose,onEdit,onTemplate,onFavorite,onTrash,onRestore,onPurge,onVersion,onCopy,busy,loading=false,detailError,onRetry,onLoadHistory}){
+export default function PromptDetail({p,onClose,onEdit,onTemplate,onFavorite,onTrash,onRestore,onPurge,onVersion,onCopy,busy,loading=false,detailError,onRetry,onLoadHistory,onError}){
  const images=imagesOf(p);
  const [index,setIndex]=useState(0),[compare,setCompare]=useState(false),[split,setSplit]=useState(50),[mode,setMode]=useState('prompt'),[values,setValues]=useState({});
  const [viewer,setViewer]=useState(false),swipe=useRef(null);
+ const [aiBuilder,setAiBuilder]=useState(false),[aiTemplate,setAiTemplate]=useState(null);
  const [copyState,setCopyState]=useState(''),copyTimer=useRef(null);
  useEffect(()=>()=>clearTimeout(copyTimer.current),[]);
  async function copyLocal(text){const ok=await onCopy(text);setCopyState(ok?'Copied!':'Copy unavailable');clearTimeout(copyTimer.current);copyTimer.current=setTimeout(()=>setCopyState(''),2200);}
- const vars=useMemo(()=>variables(p.prompt_text),[p.prompt_text]);
+ const template=aiTemplate??p.prompt_text;
+ const vars=useMemo(()=>variables(template),[template]);
  const after=images[Math.min(index,images.length-1)], before=p.original_image_url;
  const preview=previewSrc(p,after||before);
  function previewFailed(e){
@@ -23,7 +27,7 @@ export default function PromptDetail({p,onClose,onEdit,onTemplate,onFavorite,onT
   if(img.getAttribute('src')!==thumb&&img.getAttribute('src')!==original)img.src=thumb;
   else if(img.getAttribute('src')!==original)img.src=original;
  }
- const built=fillPrompt(p.prompt_text,values);
+ const built=fillPrompt(template,values);
  const viewImages=images.length?images:before?[before]:[];
  const safeIndex=Math.max(0,Math.min(index,viewImages.length-1));
  const copyText=mode==='builder'?built:p.prompt_text;
@@ -42,14 +46,15 @@ export default function PromptDetail({p,onClose,onEdit,onTemplate,onFavorite,onT
    </div>
    <div className="detail-content">
     <nav className="detail-tabs" aria-label="Prompt details">{[['prompt','Prompt'],['builder','Builder'],['history','History']].map(([key,label])=><button key={key} className={'btn '+(mode===key?'primary':'')} aria-pressed={mode===key} disabled={key==='history'&&busy&&!loading} onClick={()=>{setMode(key);if(key==='history')onLoadHistory?.();}}>{label}{key==='history'&&Array.isArray(p.versions)?' ('+p.versions.length+')':''}</button>)}</nav>
-    {mode==='prompt'&&<><div className="classic-prompt-box"><div className={'classic-prompt-head badge-'+p.type}>PROMPT</div><pre className="prompt-text">{highlighted(p.prompt_text)}</pre></div><button className="btn primary desktop-detail-copy" onClick={()=>copyLocal(p.prompt_text)}>{copyState||'Copy prompt'}</button></>}
-    {mode==='builder'&&<><p className="small">Fill in variables without changing the original saved prompt.</p>{vars.length?vars.map(v=><label key={v}>{v}<input value={values[v]||''} onChange={e=>setValues(old=>({...old,[v]:e.target.value}))} placeholder={'Enter '+v}/></label>):<p className="notice">Add [subject] or {'{style}'} to a prompt to create variables.</p>}<pre className="prompt-text">{built}</pre><button className="btn primary desktop-detail-copy" onClick={()=>copyLocal(built)}>{copyState||'Copy customized prompt'}</button></>}
+    {mode==='prompt'&&<>{!p.deleted_at&&<button className="btn detail-ai-builder" onClick={()=>setAiBuilder(true)}>✦ AI Builder</button>}<div className="classic-prompt-box"><div className={'classic-prompt-head badge-'+p.type}>PROMPT</div><pre className="prompt-text">{highlighted(p.prompt_text)}</pre></div><button className="btn primary desktop-detail-copy" onClick={()=>copyLocal(p.prompt_text)}>{copyState||'Copy prompt'}</button></>}
+    {mode==='builder'&&<>{!p.deleted_at&&<div className="builder-ai-actions"><button className="btn detail-ai-builder" onClick={()=>setAiBuilder(true)}>✦ AI Builder</button>{aiTemplate!==null&&<button className="btn" onClick={()=>{setAiTemplate(null);setValues({});}}>Use original</button>}</div>}<p className="small">{aiTemplate!==null?'AI template preview · original prompt unchanged.':'Fill in variables without changing the original saved prompt.'}</p>{vars.length?vars.map(v=><label key={v}>{v}<input value={values[v]||''} onChange={e=>setValues(old=>({...old,[v]:e.target.value}))} placeholder={'Enter '+v}/></label>):<p className="notice">Add [subject] or {'{style}'} to a prompt to create variables.</p>}<pre className="prompt-text">{built}</pre><button className="btn primary desktop-detail-copy" onClick={()=>copyLocal(built)}>{copyState||'Copy customized prompt'}</button></>}
     {mode==='history'&&<div className="history">{loading&&<p className="small" role="status">Loading history…</p>}{detailError&&<div className="notice error">{detailError} <button className="btn" onClick={onRetry}>Retry</button></div>}{Array.isArray(p.versions)&&!p.versions.length&&<p className="notice">No previous versions yet. Editing this prompt automatically preserves its previous version.</p>}{(p.versions||[]).map((v,i)=><details className="revision" key={i}><summary>Revision {p.versions.length-i} · {dateLabel(v.saved_at)}</summary><b>{v.title}</b><pre className="prompt-text">{v.prompt_text}</pre><button className="btn" disabled={busy||!!p.deleted_at} onClick={()=>{if(window.confirm('Restore this revision? Your current version will be kept in history.'))onVersion(i);}}>Restore revision</button></details>)}</div>}
     <div className="tags">{(p.tags||[]).map((t,i)=><span key={i} className="tag">{t}</span>)}</div>
     {typeof p.video_url==='string'&&/^https?:\/\//i.test(p.video_url)&&<a className="source-link" href={p.video_url} target="_blank" rel="noreferrer"><MobileIcon name="external" size={18}/> Open source link</a>}
     <div className="detail-actions">{p.deleted_at?<><button className="btn primary" disabled={busy} onClick={onRestore}>Restore from Trash</button><button className="btn danger" disabled={busy} onClick={()=>{if(window.confirm('Permanently delete this prompt and its revision history? This cannot be undone without a backup.'))onPurge();}}>Delete permanently</button></>:<><button className="btn desktop-detail-action" disabled={busy} onClick={onFavorite}>{p.is_favorite?'★ Favorited':'☆ Favorite'}</button><button className="btn" disabled={busy} onClick={onTemplate}>Use template</button><button className="btn desktop-detail-action" disabled={busy} onClick={onEdit}>Edit</button><button className="btn danger" disabled={busy} onClick={()=>{if(window.confirm('Move this prompt to Trash? You can restore it later.'))onTrash();}}>Move to Trash</button></>}</div>
    </div>
   </div>
+  {aiBuilder&&<AILab dialogTitle="AI Builder" initialTask="builder" allowedTasks={['builder']} initialText={template||''} onError={onError} onClose={()=>setAiBuilder(false)} onApply={(target,value)=>{if(target==='prompt'){setAiTemplate(value);setValues({});setMode('builder');}}} applyLabel="Use in Builder" applyConfirmation="Use this AI template in the Builder? Your saved prompt will not change."/>}
   {viewer&&viewImages.length>0&&<ImageViewer images={viewImages} index={safeIndex} onIndex={setIndex} onClose={()=>setViewer(false)} title={p.title}/>}
  </Dialog>;
 }
