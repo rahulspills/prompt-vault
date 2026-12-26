@@ -1,24 +1,17 @@
 'use client';
 import {memo,useRef,useState,useEffect} from 'react';
-import {imagesOf,mediaSrc} from '../lib/client.mjs';
+import {imagesOf} from '../lib/client.mjs';
 import {MobileIcon} from './MobileNav';
+import VaultImage from './VaultImage';
 export default memo(function PromptCard({p,selected,selecting,blocked,pending,wide,priority,handlers}){
  const image=imagesOf(p)[0]||p.original_image_url;
- const fallback=mediaSrc(image,true), original=mediaSrc(image);
- const src=p.previewUrl||fallback;
- const stage=useRef(null),copyTimer=useRef(null);
+ const copyTimer=useRef(null);
  const [copied,setCopied]=useState(false);
  useEffect(()=>()=>clearTimeout(copyTimer.current),[]);
  async function copyCard(){if(await handlers.current.copy(p.prompt_text,p.id)){setCopied(true);clearTimeout(copyTimer.current);copyTimer.current=setTimeout(()=>setCopied(false),1600);}}
- function fail(e){
-  const img=e.currentTarget;
-  if(p.previewUrl&&img.getAttribute('src')===p.previewUrl){img.src=fallback;return;}
-  if(img.getAttribute('src')===fallback){img.src=original;return;}
-  img.style.visibility='hidden';stage.current?.classList.add('image-unavailable');
- }
  return <article className={'card '+(image?'image-card':'text-card')+(wide?' wide-card':'')+(selected?' selected-card':'')} onPointerDown={e=>handlers.current.pressStart(e,p)} onPointerMove={e=>handlers.current.pressMove(e)} onPointerUp={()=>handlers.current.pressEnd()} onPointerCancel={()=>handlers.current.pressEnd()} onContextMenu={e=>{if(e.target.closest(".card-actions,.card-more")){e.preventDefault();handlers.current.pressEnd();return;}if(!p.deleted_at&&!selecting){e.preventDefault();handlers.current.pressEnd();handlers.current.quick(p);}}}>
- <button ref={stage} className="card-media" onClick={()=>handlers.current.open(p)} aria-label={'Open '+p.title}>
-  {image?<><span className="preview-placeholder" aria-hidden="true"><MobileIcon name="image" size={24}/></span>{src&&<img key={src} src={src} onLoad={e=>{e.currentTarget.dataset.previewLoaded="true";}} onError={fail} loading={priority?'eager':'lazy'} fetchPriority={priority?'high':'auto'} decoding="async" alt={p.title}/>}</>:<div className="classic-snippet"><span>{p.prompt_text}</span></div>}
+ <button className="card-media" onClick={()=>handlers.current.open(p)} aria-label={'Open '+p.title}>
+  {image?<><span className="preview-placeholder" aria-hidden="true"><MobileIcon name="image" size={24}/></span><VaultImage value={image} preview={p.previewUrl} alt={p.title} loading={priority?'eager':'lazy'} fetchPriority={priority?'high':'auto'}/></>:<div className="classic-snippet"><span>{p.prompt_text}</span></div>}
   <span className={'classic-type-badge badge-'+p.type} title={p.type} aria-label={p.type}><MobileIcon name={p.type==='image'?'image':p.type==='video'?'video':p.type==='chat'?'chat':'file'} size={16}/></span>
   {imagesOf(p).length>1&&<span className="classic-image-count">+{imagesOf(p).length-1}</span>}
  </button>

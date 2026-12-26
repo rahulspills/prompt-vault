@@ -53,7 +53,7 @@ export default function AILab({onClose,onError,onApply,initialText='',initialTas
    <label className="check ai-consent"><input type="checkbox" checked={consent} disabled={busy} onChange={e=>setConsent(e.target.checked)}/> I confirm this input is non-confidential and can be sent to NVIDIA for testing.</label>
    {busy?<button type="button" className="btn block" onClick={cancel}>Cancel request</button>:<button className="btn primary block" type="submit" disabled={!ready}>{cooldown?'Wait '+cooldown+'s':metadataTask?'Generate metadata':task==='variations'?'Generate 3 variations':task==='customize'?'Customize prompt':task==='optimize'?'Optimize prompt':'Generate suggestion'}</button>}
   </form>
-  {busy&&<p role="status" className="small">Waiting for NVIDIA…</p>}
+  {busy&&<p role="status" className="ai-waiting small"><span className="ai-spinner" aria-hidden="true"/> Waiting for NVIDIA…</p>}
   {error&&<p role="alert" className="notice error">{error}</p>}
   {result&&<section className="ai-result">
    <h3>{metadataTask?'Suggested details':task==='variations'?'Your 3 variations':'Suggestion'}</h3>

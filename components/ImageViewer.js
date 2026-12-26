@@ -1,7 +1,7 @@
 'use client';
 import {useRef,useState} from 'react';
 import Dialog from './Dialog';
-import {mediaSrc} from '../lib/client.mjs';
+import VaultImage from './VaultImage';
 const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
 export default function ImageViewer({images,index,onIndex,onClose,title}){
  const [zoom,setZoom]=useState(1),[offset,setOffset]=useState({x:0,y:0});
@@ -36,7 +36,7 @@ export default function ImageViewer({images,index,onIndex,onClose,title}){
  return <Dialog title={title+' · '+(index+1)+' / '+images.length} onClose={onClose} wide kind="viewer">
   <div className="image-viewer" onKeyDown={e=>{if(e.key==='ArrowLeft'){e.preventDefault();go(-1);}if(e.key==='ArrowRight'){e.preventDefault();go(1);}}}>
    <div className="viewer-stage" ref={stage} tabIndex={0} aria-label="Image viewer; swipe or use arrow keys to navigate, pinch or use zoom controls" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={e=>up(e,true)}>
-    <img src={mediaSrc(images[index])} alt={'Result '+(index+1)} draggable={false} style={{transform:'translate('+offset.x+'px,'+offset.y+'px) scale('+zoom+')'}}/>
+    <VaultImage value={images[index]} thumbnail={false} loading="eager" alt={'Image '+(index+1)} draggable={false} style={{transform:'translate('+offset.x+'px,'+offset.y+'px) scale('+zoom+')'}}/>
    </div>
    <div className="viewer-controls">
     <button className="btn icon-btn" aria-label="Previous image" disabled={images.length<2} onClick={()=>go(-1)}>←</button>
