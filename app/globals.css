@@ -1013,15 +1013,16 @@ input[type=checkbox],input[type=range]{accent-color:#9473ed}
  .classic-header .top-actions .icon-btn:active{background:var(--soft);transform:none;box-shadow:none}
  .desktop-vault-sections{display:none}
  .classic-header .mobile-vault-sections{
-  grid-area:sections;display:grid;grid-template-columns:1fr 1fr;gap:3px;
-  margin:0;padding:3px;width:100%;max-width:none;height:40px;
+  grid-area:sections;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;
+  margin:0;padding:0;width:100%;max-width:none;height:50px;overflow:hidden;align-items:stretch;
   border:1.5px solid var(--border);border-radius:11px;background:var(--surface)
  }
  .classic-header .mobile-vault-sections .vault-section{
-  border:0;border-radius:7px;box-shadow:none;min-height:0;height:32px;
+  border:0;border-radius:0;box-shadow:none;min-width:0;min-height:44px;height:100%;margin:0;
   font-size:13px;gap:6px;background:transparent;color:var(--muted)
  }
  .classic-header .mobile-vault-sections .vault-section.active{background:var(--yellow);color:#111}
+ .classic-header .mobile-vault-sections .vault-section:focus-visible{outline-offset:-4px}
  .classic-header .search.classic-search{
   grid-area:search;order:initial;min-width:0;width:100%;max-width:none;margin:0;
   min-height:44px;border:1.5px solid var(--border);border-radius:12px;padding:0 11px
@@ -1161,8 +1162,6 @@ input[type=checkbox],input[type=range]{accent-color:#9473ed}
  .prompt-grid .card-actions .btn{min-height:44px}
  .prompt-grid .card-actions .card-favorite{width:44px;flex:0 0 44px;min-height:44px}
  .classic-header{grid-template-rows:44px 50px 44px}
- .classic-header .mobile-vault-sections{height:50px}
- .classic-header .mobile-vault-sections .vault-section{height:44px}
  .classic-header .top-actions .icon-btn{width:44px;height:44px;min-height:44px;flex-basis:44px}
  .selection-bar{top:calc(166px + env(safe-area-inset-top,0px))}
 }
@@ -1180,4 +1179,11 @@ input[type=checkbox],input[type=range]{accent-color:#9473ed}
  @keyframes vault-spin{to{transform:rotate(360deg)}}
  .ai-result{animation:vault-result-in 180ms ease-out}
  @keyframes vault-result-in{from{opacity:.75;transform:translateY(5px)}to{opacity:1;transform:none}}
+}
+
+/* The browser owns system navigation outside the viewport; paint any exposed
+   edge-to-edge safe area with the current neutral canvas, not an accent. */
+@media(max-width:850px){
+ html{background-color:var(--bg)}
+ body::after{content:'';position:fixed;inset:auto 0 0;height:env(safe-area-inset-bottom,0px);background:var(--bg);pointer-events:none;z-index:1001}
 }
