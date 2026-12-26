@@ -16,7 +16,7 @@ function Thumbnail({value,onRemove}){
 export default function PromptEditor({record,folders,initialFolder,onClose,onSave,onError,template=false}){
  const [form,setForm]=useState(()=>({...start,collection:initialFolder||'',...record,title:template?(record?.title||'')+' (copy)':record?.title||'',tags:(record?.tags||[]).join(', '),video_url:record?.video_url||'',is_favorite:template?false:!!record?.is_favorite}));
  const [result,setResult]=useState(()=>template?[]:imagesOf(record)),[before,setBefore]=useState(()=>template?null:record?.original_image_url||null);
- const [busy,setBusy]=useState(false),[error,setError]=useState(''),[processing,setProcessing]=useState(false),[compress,setCompress]=useState(false),[imageNotice,setImageNotice]=useState('');
+ const [busy,setBusy]=useState(false),[error,setError]=useState(''),[processing,setProcessing]=useState(false),[compress,setCompress]=useState(true),[imageNotice,setImageNotice]=useState('');
  const [draftStatus,setDraftStatus]=useState('Checking draft…'),[draftReady,setDraftReady]=useState(false),[dirty,setDirty]=useState(false),[reference,setReference]=useState(null),[aiLab,setAiLab]=useState(null);
  const draftName='draft:'+ (template?'copy:'+record?.id:record?.id?'edit:'+record.id:'new');
  const queue=useRef(Promise.resolve()), timer=useRef(null), snapshot=useRef(null), ceased=useRef(false), metadataPanel=useRef(null), mediaPanel=useRef(null), saving=useRef(false), alive=useRef(true), saveController=useRef(null), createId=useRef(null);
@@ -45,7 +45,7 @@ export default function PromptEditor({record,folders,initialFolder,onClose,onSav
     ready.push(await prepareImage(file,compress));
    }
    setDirty(true);if(original)setBefore(ready[0]);else setResult(old=>[...old,...ready].slice(0,5));
-   if(ready.some((f,i)=>f!==picked[i]))setImageNotice('Oversized images compressed locally. Originals on your phone are unchanged.');
+   if(ready.some((f,i)=>f!==picked[i]))setImageNotice('Images optimized locally to save storage. Originals on your phone are unchanged.');
   }catch(e){setError(e.message);}finally{setProcessing(false);}
  }
  function selectFiles(e,original=false){const picked=[...e.target.files];e.target.value='';addFiles(picked,original);}
@@ -115,12 +115,12 @@ export default function PromptEditor({record,folders,initialFolder,onClose,onSav
    <details className="editor-disclosure editor-media-disclosure" ref={mediaPanel} inert={busy||!draftReady}>
     <summary><span>Images<small>{result.length}/5 results · {before?'Before image added':'No before image'}{processing?' · Preparing…':''}</small></span><span className="disclosure-chevron" aria-hidden="true">⌄</span></summary>
     <div className="editor-media">
-    <label className="check compress-option"><input type="checkbox" checked={compress} onChange={e=>setCompress(e.target.checked)} disabled={processing||busy}/> Compress images over 3 MB on this device</label><h3>Before image</h3><p className="small">Original or reference for comparison.</p>
+    <label className="check compress-option"><input type="checkbox" checked={compress} onChange={e=>setCompress(e.target.checked)} disabled={processing||busy}/> Save storage · optimize new images</label><h3>Before image</h3><p className="small">Original or reference for comparison.</p>
     {before?<Thumbnail value={before} onRemove={()=>{setDirty(true);setBefore(null);}}/>:<label className="drop compact-upload">+ Add original<input aria-label="Add original image" type="file" accept="image/jpeg,image/png,image/gif,image/webp" disabled={processing||busy} onChange={e=>selectFiles(e,true)}/></label>}
     <button type="button" className="btn" disabled={busy||processing} onClick={()=>setReference('before')}>Choose saved reference</button><h3>Result images <span className="counter">{result.length}/5</span></h3>
     <div className="thumb-grid">{result.map((v,i)=><Thumbnail key={i} value={v} onRemove={()=>{setDirty(true);setResult(old=>old.filter((_,n)=>i!==n));}}/>)}</div>
     {result.length<5&&<label className="drop compact-upload">+ Add results<input aria-label="Add result images" type="file" multiple accept="image/jpeg,image/png,image/gif,image/webp" disabled={processing||busy} onChange={e=>selectFiles(e)}/></label>}
-    {result.length<5&&<button className="btn" type="button" disabled={busy||processing} onClick={()=>setReference('result')}>Reuse saved image</button>}{result.length<5&&<button className="btn" type="button" disabled={busy||processing} onClick={readClipboard}>Paste image from clipboard</button>}<p className="small">JPG, PNG, GIF or WebP · 3 MB each. Optional compression may reduce resolution; oversized GIFs are not altered.</p>{imageNotice&&<p className="notice" role="status">{imageNotice}</p>}{processing&&<p role="status" className="small">Preparing images…</p>}
+    {result.length<5&&<button className="btn" type="button" disabled={busy||processing} onClick={()=>setReference('result')}>Reuse saved image</button>}{result.length<5&&<button className="btn" type="button" disabled={busy||processing} onClick={readClipboard}>Paste image from clipboard</button>}<p className="small">JPG, PNG, GIF or WebP · 3 MB each. Save storage targets 500 KB in WebP, up to 2048px for optimized images. Turn off before adding an image to keep full quality. Animated images are preserved.</p>{imageNotice&&<p className="notice" role="status">{imageNotice}</p>}{processing&&<p role="status" className="small">Preparing images…</p>}
     </div>
    </details>
    {error&&<p className="notice error" role="alert">{error}</p>}

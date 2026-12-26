@@ -25,7 +25,7 @@ function resourcePatch(target,value){
 }
 function ResourceEditor({record,shared,aiPatch={},categories,onClose,onSaved,onError}){
  const info=record?resourceInfo(record):{}, [title,setTitle]=useState(aiPatch.title??record?.title??shared?.title??''),[url,setUrl]=useState(record?.video_url||shared?.url||''),[notes,setNotes]=useState(aiPatch.notes??info.notes??shared?.text??''),[category,setCategory]=useState(aiPatch.category??(record?resourceCategory(record.collection):'')),[tags,setTags]=useState(aiPatch.tags??(record?.tags||[]).join(', ')),[linked,setLinked]=useState(info.linkedPrompt||null);
- const [images,setImages]=useState(record?imagesOf(record):[]),[files,setFiles]=useState([]),[compress,setCompress]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[linkSearch,setLinkSearch]=useState(''),[picks,setPicks]=useState(null),[aiLab,setAiLab]=useState(null);
+ const [images,setImages]=useState(record?imagesOf(record):[]),[files,setFiles]=useState([]),[compress,setCompress]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[linkSearch,setLinkSearch]=useState(''),[picks,setPicks]=useState(null),[aiLab,setAiLab]=useState(null);
  const live=useRef(true),controller=useRef(null),saving=useRef(false),saveController=useRef(null),createId=useRef(null);
  useEffect(()=>{live.current=true;return()=>{live.current=false;controller.current?.abort();saveController.current?.abort();};},[]);
  async function findPrompts(){
@@ -60,7 +60,8 @@ function ResourceEditor({record,shared,aiPatch={},categories,onClose,onSaved,onE
  <fieldset><legend>Images (optional)</legend><div className="resource-attachments">{images.map((v,i)=><div key={v+i}><VaultImage value={v} alt={'Attachment '+(i+1)}/><button type="button" className="btn" disabled={busy} onClick={()=>setImages(old=>old.filter((_,n)=>n!==i))} aria-label={'Remove attachment '+(i+1)}>×</button></div>)}</div>
  {files.map((f,i)=><div className="resource-file" key={f.name+i}><span>{f.name}</span><button className="btn" type="button" disabled={busy} onClick={()=>setFiles(old=>old.filter((_,n)=>n!==i))}>Remove</button></div>)}
  <input aria-label="Attach images" type="file" multiple accept="image/png,image/jpeg,image/webp,image/gif" disabled={busy||images.length+files.length>=5} onChange={e=>{setFiles(old=>[...old,...Array.from(e.target.files||[])].slice(0,5-images.length));e.target.value='';}}/>
- <label className="check"><input type="checkbox" checked={compress} onChange={e=>setCompress(e.target.checked)}/> Compress images over 3 MB locally</label>
+ <label className="check"><input type="checkbox" checked={compress} onChange={e=>setCompress(e.target.checked)}/> Save storage · optimize new images</label>
+ <p className="small">Targets 500 KB in WebP. Turn off to keep original quality. Animated images stay unchanged.</p>
  </fieldset>
  <fieldset><legend>Link to a saved prompt (optional)</legend>{linked?<div className="resource-file"><span>{linked.title}</span><button type="button" className="btn" onClick={()=>setLinked(null)}>Remove</button></div>:<><div className="resource-lookup"><input aria-label="Find a saved prompt" value={linkSearch} onChange={e=>setLinkSearch(e.target.value)} placeholder="Search saved prompts"/><button className="btn" type="button" onClick={findPrompts}>Find</button></div>{picks&&<div className="resource-picks">{picks.length?picks.map(p=><button key={p.id} type="button" className="panel-row" onClick={()=>{setLinked({id:String(p.import_key||p.id),title:p.title});setPicks(null);}}>{p.title}</button>):<p className="small">No matching prompts.</p>}</div>}</>}</fieldset>
  </div>

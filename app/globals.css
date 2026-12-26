@@ -1195,3 +1195,19 @@ input[type=checkbox],input[type=range]{accent-color:#9473ed}
  background-color:color-mix(in srgb,var(--image-matte,var(--classic-sub-line)) 82%,var(--soft));
  border-radius:10px;object-fit:contain
 }
+
+/* Storage Saver: quota and largest files, no automatic deletion actions. */
+.storage-summary{gap:9px}
+.storage-total-line{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.storage-total-line span{font-size:13px}
+.storage-meter{height:10px;background:#fff9;border:1px solid #111;border-radius:999px;overflow:hidden}
+.storage-meter>span{display:block;height:100%;background:#111;border-radius:999px}
+.storage-meter.warning>span{background:#985000}
+.storage-meter.danger>span,.storage-meter.critical>span{background:#b91c1c}
+.storage-warning{font-size:13px;font-weight:750}
+.storage-largest{display:grid;gap:8px;min-width:0}
+.storage-file-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px;border-bottom:1px solid var(--classic-sub-line);padding:7px 0}
+.storage-file-row>div{min-width:0}
+.storage-file-row strong,.storage-file-row small{display:block;overflow-wrap:anywhere;font-size:12px}
+.storage-file-row>span{font-size:12px;font-variant-numeric:tabular-nums;font-weight:700}
+.storage-file-row .btn{min-height:44px;padding:5px 10px;font-size:12px;box-shadow:none}

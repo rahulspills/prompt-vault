@@ -34,9 +34,9 @@ test('source links accept any HTTP website and preserve the legacy database colu
  assert.throws(()=>validatePrompt({...base,video_url:'javascript:alert(1)'}),Invalid);
 });
 
-import {fitDimensions,prepareImage,IMAGE_LIMIT} from '../lib/image-compression.mjs';
+import {fitDimensions,prepareImage,IMAGE_LIMIT,STORAGE_TARGET,mayAnimate} from '../lib/image-compression.mjs';
 test('mobile compression preserves aspect ratio and never upscales',()=>{assert.deepEqual(fitDimensions(4000,2000,2000),{width:2000,height:1000});assert.deepEqual(fitDimensions(400,800,2560),{width:400,height:800});assert.deepEqual(fitDimensions(100,10000,100),{width:1,height:100});});
-test('compression is opt-in, leaves small files untouched, rejects oversized animated GIF',async()=>{const small={size:IMAGE_LIMIT,type:'image/png'};assert.strictEqual(await prepareImage(small,true),small);await assert.rejects(()=>prepareImage({size:IMAGE_LIMIT+1,type:'image/jpeg'},false),/Enable local compression/);await assert.rejects(()=>prepareImage({size:IMAGE_LIMIT+1,type:'image/gif'},true),/GIF/);});
+test('compression leaves small files and opt-out uploads untouched, rejects oversized animated GIF',async()=>{const small={size:STORAGE_TARGET,type:'image/png'};assert.strictEqual(await prepareImage(small,true),small);const full={size:IMAGE_LIMIT,type:'image/png'};assert.strictEqual(await prepareImage(full,false),full);await assert.rejects(()=>prepareImage({size:IMAGE_LIMIT+1,type:'image/jpeg'},false),/Enable Save storage/);await assert.rejects(()=>prepareImage({size:IMAGE_LIMIT+1,type:'image/gif'},true),/GIF/);});
 
 import {retryTransient} from '../lib/client.mjs';
 test('thumbnail URL uses protected media endpoint and original remains unchanged',()=>{assert.equal(mediaSrc('vault:abc.png',true),'/api/media?path=abc.png&thumb=1');assert.equal(mediaSrc('vault:abc.png'),'/api/media?path=abc.png');});
@@ -305,4 +305,29 @@ test('adaptive matte ignores transparency and softens extreme white and black',(
  pixels.fill(255);assert.equal(edgeMatte(pixels),'rgb(215, 215, 215)');
  for(let i=0;i<pixels.length;i+=4)pixels.set([0,0,0,255],i);
  assert.equal(edgeMatte(pixels),'rgb(52, 52, 52)');
+});
+
+import {contentImagePath,retryImagePath,freshUpload} from '../lib/storage-saver.mjs';
+import {quotaStatus,largestFiles,labelLargest} from '../lib/storage-report.mjs';
+test('identical newly uploaded bytes share a content address; fallback retry ID is stable',()=>{
+ const a=Buffer.from('same data'),b=Buffer.from('different data');
+ assert.equal(contentImagePath(a,'webp'),contentImagePath(Buffer.from(a),'webp'));
+ assert.notEqual(contentImagePath(a,'webp'),contentImagePath(b,'webp'));
+ assert.notEqual(retryImagePath('one',a,'webp'),retryImagePath('two',a,'webp'));
+ assert.equal(retryImagePath('one',a,'webp'),retryImagePath('one',a,'webp'));
+ const now=Date.now();assert.equal(freshUpload({createdAt:new Date(now-1000).toISOString()},now),true);
+ assert.equal(freshUpload({createdAt:new Date(now-24*3600000).toISOString()},now),false);
+});
+test('compression conservatively preserves animated WebP and PNG headers',()=>{
+ const webp=new Uint8Array(24);webp.set(Buffer.from('RIFF'),0);webp.set(Buffer.from('WEBPVP8X'),8);webp[20]=2;
+ assert.equal(mayAnimate(webp,'image/webp'),true);webp[20]=0;assert.equal(mayAnimate(webp,'image/webp'),false);
+ const png=new Uint8Array(20);png.set([137,80,78,71,13,10,26,10]);png.set(Buffer.from('acTL'),12);
+ assert.equal(mayAnimate(png,'image/png'),true);png.set(Buffer.from('IDAT'),12);assert.equal(mayAnimate(png,'image/png'),false);
+ assert.equal(mayAnimate(new Uint8Array(1),'image/png'),true);
+});
+test('storage reports use conservative decimal quota thresholds and rank files across pages',()=>{
+ for(const [bytes,level] of [[749999999,'ok'],[750000000,'warning'],[900000000,'danger'],[950000000,'critical']])assert.equal(quotaStatus(bytes).level,level);
+ const files=largestFiles([{path:'b.png',bytes:50}],[{id:'a',name:'a.png',metadata:{size:90}},{id:null,name:'folder',metadata:{size:999}}],2);
+ assert.deepEqual(files,[{path:'a.png',bytes:90},{path:'b.png',bytes:50}]);
+ assert.deepEqual(labelLargest(files,[{title:'A',image_urls:['vault:a.png'],deleted_at:'yesterday'}]).map(f=>f.owner),[{title:'A',trash:true},null]);
 });
