@@ -1,6 +1,7 @@
 'use client';
-import {useState,useEffect,useRef} from 'react';
-import Dialog,{DialogCloseButton} from './Dialog';
+import {useState,useEffect,useRef,useId} from 'react';
+import Dialog from './Dialog';
+import {MobileIcon} from './MobileNav';
 import dynamic from 'next/dynamic';
 const AILab=dynamic(()=>import('./AILab'));
 import ReferenceLibrary from './ReferenceLibrary';
@@ -18,6 +19,7 @@ export default function PromptEditor({record,folders,initialFolder,onClose,onSav
  const [result,setResult]=useState(()=>template?[]:imagesOf(record)),[before,setBefore]=useState(()=>template?null:record?.original_image_url||null);
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[processing,setProcessing]=useState(false),[compress,setCompress]=useState(true),[imageNotice,setImageNotice]=useState('');
  const [draftStatus,setDraftStatus]=useState('Checking draft…'),[draftReady,setDraftReady]=useState(false),[dirty,setDirty]=useState(false),[reference,setReference]=useState(null),[aiLab,setAiLab]=useState(null);
+ const formId=useId();
  const draftName='draft:'+ (template?'copy:'+record?.id:record?.id?'edit:'+record.id:'new');
  const queue=useRef(Promise.resolve()), timer=useRef(null), snapshot=useRef(null), ceased=useRef(false), metadataPanel=useRef(null), mediaPanel=useRef(null), saving=useRef(false), alive=useRef(true), saveController=useRef(null), createId=useRef(null);
  snapshot.current={form,result,before};
@@ -86,45 +88,56 @@ export default function PromptEditor({record,folders,initialFolder,onClose,onSav
   }catch(e){if(alive.current&&!abort.signal.aborted){setError(e.message);if(e.status===401)onError(e);}}
   finally{saving.current=false;if(alive.current)setBusy(false);}
  }
- return <Dialog title={record?.id&&!template?'Edit prompt':'New prompt'} onClose={close} busy={busy||processing||!draftReady} wide kind="editor">
-  <form className="editor compact-prompt-editor" aria-busy={busy} onSubmit={save} onPaste={pasteImage} onInvalidCapture={e=>{const panel=e.target.closest('details');if(panel)panel.open=true;}}>
+ const footer=<footer className="prompt-editor-footer">
+   {error&&<p className="editor-error" role="alert">{error}</p>}
+   <div className="editor-save-row"><p className="editor-draft-line" role="status" title={draftStatus}><span className={'draft-indicator '+(draftStatus.includes('unavailable')||draftStatus.includes('not saved')?'draft-warning':/^(Checking|Saving)/.test(draftStatus)?'draft-pending':'')}/>{draftStatus==='Draft saved on this device'?'Draft saved':draftStatus==='Draft recovery enabled'?'Draft recovery on':draftStatus}</p><button className="btn primary" type="submit" form={formId} disabled={busy||processing||!draftReady}>{busy?'Saving…':processing?'Preparing…':'Save prompt'}</button></div>
+  </footer>;
+ return <Dialog title={record?.id&&!template?'Edit prompt':'New prompt'} onClose={close} busy={busy||processing||!draftReady} wide kind="editor" footer={footer}>
+  <form id={formId} className="editor compact-prompt-editor" aria-busy={busy} onSubmit={save} onPaste={pasteImage} onInvalidCapture={e=>{const panel=e.target.closest('details');if(panel)panel.open=true;}}>
    <div className="form-fields" inert={busy||!draftReady}>
-    <p className="editor-draft-line small" role="status">{draftStatus}</p>
-    <label>Title<input required maxLength={250} value={form.title} onChange={e=>set('title',e.target.value)} placeholder="Premium studio portrait"/></label>
-    <label>Prompt<textarea required rows={6} maxLength={60000} value={form.prompt_text} onChange={e=>set('prompt_text',e.target.value)} placeholder="Create an image of [subject] in {style}…"/><small>{form.prompt_text.length.toLocaleString()} characters · [variables] work in Builder</small></label>
+    <label className="editor-title-field">Title<input required maxLength={250} value={form.title} onChange={e=>set('title',e.target.value)} placeholder="Name your prompt"/></label>
+    <label className="editor-writing-field"><span className="editor-field-label">Prompt <small>{form.prompt_text.length.toLocaleString()} characters</small></span><textarea required rows={5} maxLength={60000} value={form.prompt_text} onChange={e=>set('prompt_text',e.target.value)} placeholder="Write or paste your prompt…"/><small className="editor-variable-help">Use [variables] to personalize in Builder.</small></label>
     <section className="editor-ai-tools" aria-label="AI tools">
-     <div className="editor-ai-heading"><strong>✦ AI tools</strong><small>NVIDIA · testing</small></div>
+     <div className="editor-ai-heading"><strong><MobileIcon name="sparkles" size={16}/> AI tools</strong><small>NVIDIA · testing</small></div>
      <div className="editor-ai-actions">
       <button type="button" className="btn" disabled={busy||processing||!draftReady} onClick={()=>setAiLab('smartfill')}>Smart Fill</button>
       <button type="button" className="btn" disabled={busy||processing||!draftReady} onClick={()=>setAiLab('builder')}>AI Builder</button>
-      <button type="button" className="btn" disabled={busy||processing||!draftReady} onClick={()=>setAiLab('all')}>More AI</button>
+      <button type="button" className="btn" disabled={busy||processing||!draftReady} onClick={()=>setAiLab('all')}><MobileIcon name="more" size={16}/> More AI</button>
      </div>
     </section>
     <details className="editor-disclosure" ref={metadataPanel}>
-     <summary><span>Prompt details<small>{[form.type,form.tool,form.collection||'No folder'].filter(Boolean).join(' · ')}</small></span><span className="disclosure-chevron" aria-hidden="true">⌄</span></summary>
+     <summary><span className="editor-summary-icon"><MobileIcon name="settings" size={20}/></span><span className="editor-summary-info">Prompt details<small>{[form.type,form.tool,form.collection||'No folder'].filter(Boolean).join(' · ')}</small></span><span className="disclosure-chevron" aria-hidden="true"><MobileIcon name="chevron-right" size={19}/></span></summary>
      <div className="editor-disclosure-content">
       <div className="form-pair"><label>Type<select value={form.type} onChange={e=>set('type',e.target.value)}>{['image','video','chat','other'].map(t=><option key={t}>{t}</option>)}</select></label><label>AI tool<input maxLength={120} value={form.tool||''} onChange={e=>set('tool',e.target.value)} placeholder="Gemini / ChatGPT"/></label></div>
-      <label>Collection / folder<input list="vault-collections" maxLength={180} value={form.collection||''} onChange={e=>set('collection',e.target.value)} placeholder="Portraits / Paper art"/><datalist id="vault-collections">{folders.filter(f=>f.name).map(f=><option key={f.name} value={f.name}/>)}</datalist><small>Use / for nested folder paths, or leave blank.</small></label>
+      <label>Collection / folder<input list="vault-collections" maxLength={180} value={form.collection||''} onChange={e=>set('collection',e.target.value)} placeholder="Portraits / Paper art"/><datalist id="vault-collections">{folders.filter(f=>f.name).map(f=><option key={f.name} value={f.name}/>)}</datalist><small>Use / for nested folders.</small></label>
       <label>Tags<input value={form.tags} onChange={e=>set('tags',e.target.value)} placeholder="portrait, studio, editorial"/></label>
-      <label>Source link (optional)<input type="url" value={form.video_url} onChange={e=>set('video_url',e.target.value)} placeholder="https://… (website, video, post)"/></label>
+      <label>Source link (optional)<input type="url" value={form.video_url} onChange={e=>set('video_url',e.target.value)} placeholder="https://…"/></label>
       <label>Rating<select value={form.rating||0} onChange={e=>set('rating',Number(e.target.value))}>{[0,1,2,3,4,5].map(n=><option key={n} value={n}>{n?'★'.repeat(n):'Not rated'}</option>)}</select></label>
       <label className="check"><input type="checkbox" checked={form.is_favorite} onChange={e=>set('is_favorite',e.target.checked)}/> Favorite this prompt</label>
      </div>
     </details>
    </div>
    <details className="editor-disclosure editor-media-disclosure" ref={mediaPanel} inert={busy||!draftReady}>
-    <summary><span>Images<small>{result.length}/5 results · {before?'Before image added':'No before image'}{processing?' · Preparing…':''}</small></span><span className="disclosure-chevron" aria-hidden="true">⌄</span></summary>
+    <summary><span className="editor-summary-icon"><MobileIcon name="image" size={20}/></span><span className="editor-summary-info">Images<small>{result.length}/5 results · {before?'Reference added':'No reference'}{processing?' · Preparing…':''}</small></span><span className="disclosure-chevron" aria-hidden="true"><MobileIcon name="chevron-right" size={19}/></span></summary>
     <div className="editor-media">
-    <label className="check compress-option"><input type="checkbox" checked={compress} onChange={e=>setCompress(e.target.checked)} disabled={processing||busy}/> Save storage · optimize new images</label><h3>Before image</h3><p className="small">Original or reference for comparison.</p>
-    {before?<Thumbnail value={before} onRemove={()=>{setDirty(true);setBefore(null);}}/>:<label className="drop compact-upload">+ Add original<input aria-label="Add original image" type="file" accept="image/jpeg,image/png,image/gif,image/webp" disabled={processing||busy} onChange={e=>selectFiles(e,true)}/></label>}
-    <button type="button" className="btn" disabled={busy||processing} onClick={()=>setReference('before')}>Choose saved reference</button><h3>Result images <span className="counter">{result.length}/5</span></h3>
-    <div className="thumb-grid">{result.map((v,i)=><Thumbnail key={i} value={v} onRemove={()=>{setDirty(true);setResult(old=>old.filter((_,n)=>i!==n));}}/>)}</div>
-    {result.length<5&&<label className="drop compact-upload">+ Add results<input aria-label="Add result images" type="file" multiple accept="image/jpeg,image/png,image/gif,image/webp" disabled={processing||busy} onChange={e=>selectFiles(e)}/></label>}
-    {result.length<5&&<button className="btn" type="button" disabled={busy||processing} onClick={()=>setReference('result')}>Reuse saved image</button>}{result.length<5&&<button className="btn" type="button" disabled={busy||processing} onClick={readClipboard}>Paste image from clipboard</button>}<p className="small">JPG, PNG, GIF or WebP · 3 MB each. Save storage targets 500 KB in WebP, up to 2048px for optimized images. Turn off before adding an image to keep full quality. Animated images are preserved.</p>{imageNotice&&<p className="notice" role="status">{imageNotice}</p>}{processing&&<p role="status" className="small">Preparing images…</p>}
+     <label className="check editor-compression"><span><strong>Save storage</strong><small>Optimize new images · target 500 KB</small></span><input type="checkbox" aria-label="Save storage · optimize new images" checked={compress} onChange={e=>setCompress(e.target.checked)} disabled={processing||busy}/></label>
+     <div className="editor-upload-group">
+      <div className="editor-upload-title"><h3>Before / reference</h3><small>Optional</small></div>
+      {before&&<div className="editor-before-thumb"><Thumbnail value={before} onRemove={()=>{setDirty(true);setBefore(null);}}/></div>}
+      <div className="editor-upload-actions">
+       {!before&&<label className="drop compact-upload"><MobileIcon name="add" size={17}/> Add original<input aria-label="Add original image" type="file" accept="image/jpeg,image/png,image/gif,image/webp" disabled={processing||busy} onChange={e=>selectFiles(e,true)}/></label>}
+       <button type="button" className="btn" disabled={busy||processing} onClick={()=>setReference('before')}>Saved reference</button>
+      </div>
+     </div>
+     <div className="editor-upload-group">
+      <div className="editor-upload-title"><h3>Result images</h3><small>{result.length}/5</small></div>
+      {!!result.length&&<div className="thumb-grid">{result.map((v,i)=><Thumbnail key={i} value={v} onRemove={()=>{setDirty(true);setResult(old=>old.filter((_,n)=>i!==n));}}/>)}</div>}
+      {result.length<5&&<><div className="editor-upload-actions"><label className="drop compact-upload"><MobileIcon name="add" size={17}/> Add results<input aria-label="Add result images" type="file" multiple accept="image/jpeg,image/png,image/gif,image/webp" disabled={processing||busy} onChange={e=>selectFiles(e)}/></label><button className="btn" type="button" disabled={busy||processing} onClick={()=>setReference('result')}>Reuse image</button></div><button className="btn editor-paste-action" type="button" disabled={busy||processing} onClick={readClipboard}><MobileIcon name="copy" size={16}/> Paste image from clipboard</button></>}
+     </div>
+     <p className="small editor-media-hint">JPG, PNG, GIF or WebP · 3 MB each. Turn off Save storage before adding images to retain full quality. Animated images are preserved.</p>
+     {imageNotice&&<p className="notice" role="status">{imageNotice}</p>}{processing&&<p role="status" className="small">Preparing images…</p>}
     </div>
    </details>
-   {error&&<p className="notice error" role="alert">{error}</p>}
-   <footer className="dialog-foot"><DialogCloseButton className="btn" disabled={busy||processing||!draftReady}>Close</DialogCloseButton><button className="btn primary" disabled={busy||processing||!draftReady}>{busy?'Saving…':'Save prompt'}</button></footer>
   </form>{aiLab&&<AILab initialText={form.prompt_text} initialTask={aiLab==='all'?'customize':aiLab} allowedTasks={aiLab==='all'?['customize','variations','optimize','smartfill','title','tags','category','improve','builder','image','ideas']:[aiLab]} dialogTitle={aiLab==='builder'?'AI Builder':aiLab==='smartfill'?'Smart Fill':'AI Tools'} onClose={()=>setAiLab(null)} onError={onError} onApply={(target,value)=>{
  if(target==='metadata'){
   const patch={};
