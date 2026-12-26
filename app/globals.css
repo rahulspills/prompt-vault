@@ -1211,3 +1211,68 @@ input[type=checkbox],input[type=range]{accent-color:#9473ed}
 .storage-file-row strong,.storage-file-row small{display:block;overflow-wrap:anywhere;font-size:12px}
 .storage-file-row>span{font-size:12px;font-variant-numeric:tabular-nums;font-weight:700}
 .storage-file-row .btn{min-height:44px;padding:5px 10px;font-size:12px;box-shadow:none}
+
+/* A focused writing sheet: one reading order, subdued fields and a fixed save bar.
+   Scoped to prompt editing; the gallery, resource editor and AI dialogs are unchanged. */
+.dialog.dialog-editor[open]{display:flex;flex-direction:column;overflow:hidden;width:min(700px,calc(100vw - 30px));border:1px solid var(--classic-sub-line);border-radius:22px;box-shadow:0 12px 45px #0003}
+.dialog.dialog-editor>.dialog-inner{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:0;display:block;scroll-padding-top:78px;scroll-padding-bottom:16px}
+.dialog.dialog-editor>.dialog-inner>.dialog-head{padding:12px 20px;border-bottom:1px solid var(--classic-sub-line)}
+.dialog.dialog-editor>.dialog-inner>.dialog-head h2{font-size:21px;letter-spacing:-.025em}
+.dialog.dialog-editor>.dialog-inner>.dialog-head>.icon-btn{width:44px;min-height:44px;flex:0 0 44px;border:0;border-radius:50%;background:var(--soft);color:var(--ink);box-shadow:none}
+.dialog.dialog-editor .compact-prompt-editor{display:grid;grid-template-columns:minmax(0,1fr);padding:18px 20px 12px;gap:0;align-content:start}
+.compact-prompt-editor .form-fields{gap:14px}
+.compact-prompt-editor label{font-size:13px;font-weight:700;gap:6px}
+.compact-prompt-editor input:not([type=checkbox]):not([type=range]):not([type=file]),.compact-prompt-editor textarea,.compact-prompt-editor select{border:1px solid var(--classic-sub-line);background:var(--soft);border-radius:10px;box-shadow:none;padding:11px 12px;font-size:16px;font-weight:500;color:var(--ink)}
+.compact-prompt-editor input:focus,.compact-prompt-editor textarea:focus,.compact-prompt-editor select:focus{outline:2px solid var(--lavender);outline-offset:0}
+.compact-prompt-editor .form-fields>label textarea{height:148px;min-height:112px;resize:vertical;line-height:1.55}
+.editor-field-label{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.editor-field-label small,.editor-variable-help{font-size:11px;font-weight:500;color:var(--muted)}
+.compact-prompt-editor .editor-ai-tools{padding:0 0 7px;border:0;border-radius:0;background:transparent;gap:7px}
+.compact-prompt-editor .editor-ai-heading strong{display:flex;align-items:center;gap:6px;font-size:13px}
+.compact-prompt-editor .editor-ai-heading small{font-size:11px}
+.compact-prompt-editor .editor-ai-actions{gap:6px}
+.compact-prompt-editor .editor-ai-actions .btn{border:0;background:var(--soft);color:var(--ink);border-radius:9px;box-shadow:none;font-size:12px;min-height:44px;padding:5px;gap:4px}
+.compact-prompt-editor .editor-ai-actions .btn:nth-child(2){background:var(--lavender);color:#171322}
+.compact-prompt-editor .editor-disclosure{border:0;border-top:1px solid var(--classic-sub-line);border-radius:0;background:transparent}
+.compact-prompt-editor .editor-disclosure>summary{min-height:58px;padding:9px 0;display:grid;grid-template-columns:36px minmax(0,1fr) 20px;gap:10px;border-radius:8px;font-size:14px}
+.compact-prompt-editor .editor-disclosure>summary>.editor-summary-icon{display:grid;place-items:center;background:var(--soft);width:36px;height:36px;border-radius:10px;color:var(--ink)}
+.compact-prompt-editor .editor-summary-info{display:grid;gap:2px;min-width:0}
+.compact-prompt-editor .editor-summary-info small{font-size:11px;font-weight:500}
+.compact-prompt-editor .disclosure-chevron{display:grid;place-items:center;transform:rotate(90deg);color:var(--muted)}
+.compact-prompt-editor .editor-disclosure[open] .disclosure-chevron{transform:rotate(-90deg)}
+.compact-prompt-editor .editor-disclosure-content{border:0;background:transparent;padding:3px 0 15px;gap:12px}
+.compact-prompt-editor .editor-media{border:0;background:transparent;border-radius:0;padding:0 0 12px;gap:14px}
+.editor-compression{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;background:var(--soft);border-radius:10px;min-height:48px}
+.editor-compression>span{display:grid;gap:2px}
+.editor-compression small{font-size:11px;font-weight:500}
+.editor-compression input{margin:0;flex:none;width:20px;height:20px}
+.editor-upload-group{display:grid;gap:9px;min-width:0}
+.editor-upload-title{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.editor-upload-title h3{font-size:14px;letter-spacing:0}
+.editor-upload-title small{font-size:11px}
+.editor-upload-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.editor-upload-actions>:only-child{grid-column:1/-1}
+.compact-prompt-editor .editor-media .editor-upload-actions .compact-upload,.compact-prompt-editor .editor-upload-actions .btn,.compact-prompt-editor .editor-paste-action{display:flex;align-items:center;justify-content:center;min-height:44px;gap:5px;padding:6px;font-size:12px;border:1px solid var(--classic-sub-line);background:var(--soft);box-shadow:none;border-radius:9px;color:var(--ink)}
+.compact-prompt-editor .editor-media .editor-upload-actions .compact-upload{border-style:dashed;border-color:var(--muted)}
+.compact-prompt-editor .editor-paste-action{background:transparent;border:0;color:var(--muted);justify-content:flex-start}
+.editor-before-thumb{width:min(130px,100%)}
+.compact-prompt-editor .thumb-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.compact-prompt-editor .thumb-frame{border:1px solid var(--classic-sub-line);border-radius:9px}
+.compact-prompt-editor .editor-media-hint{font-size:11px;line-height:1.5}
+.prompt-editor-footer{flex-shrink:0;border-top:1px solid var(--classic-sub-line);padding:12px 20px;background:var(--surface)}
+.editor-save-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(120px,1.35fr);align-items:center;gap:10px}
+.editor-save-row .btn.primary{width:100%;min-height:46px;border:0;border-radius:12px;padding:8px 12px;box-shadow:none;background:var(--yellow);color:#111}
+.editor-save-row .editor-draft-line{display:flex;align-items:center;gap:6px;min-width:0;overflow-wrap:anywhere;font-size:11px;line-height:1.4}
+.draft-indicator{width:7px;height:7px;border-radius:50%;background:#48a56b;flex:none}
+.draft-indicator.draft-warning{background:var(--amber)}
+.draft-indicator.draft-pending{background:var(--muted)}
+.editor-error{margin:0 0 8px;padding:8px 10px;border-radius:8px;background:var(--danger);color:#841d1d;font-size:12px;overflow-wrap:anywhere;max-height:96px;overflow:auto}
+@media(max-width:850px){
+ .dialog.dialog-editor[open]{width:100%;max-width:100%;max-height:var(--vault-keyboard-height,92dvh);border:1px solid var(--classic-sub-line);border-bottom:0;border-left:0;border-right:0;border-radius:23px 23px 0 0;box-shadow:none}
+ .dialog.dialog-editor>.dialog-inner>.dialog-head{padding:17px 15px 7px}
+ .dialog.dialog-editor>.dialog-inner>.dialog-head h2{font-size:19px}
+ .dialog.dialog-editor .compact-prompt-editor{padding:14px 15px 7px}
+ .compact-prompt-editor .form-fields{gap:11px}
+ .compact-prompt-editor .form-fields>label textarea{height:126px;min-height:104px}
+ .prompt-editor-footer{padding:9px 15px calc(9px + env(safe-area-inset-bottom,0px))}
+}
