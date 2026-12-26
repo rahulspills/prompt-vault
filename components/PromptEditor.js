@@ -1,6 +1,6 @@
 'use client';
 import {useState,useEffect,useRef} from 'react';
-import Dialog from './Dialog';
+import Dialog,{DialogCloseButton} from './Dialog';
 import dynamic from 'next/dynamic';
 const AILab=dynamic(()=>import('./AILab'));
 import ReferenceLibrary from './ReferenceLibrary';
@@ -124,7 +124,7 @@ export default function PromptEditor({record,folders,initialFolder,onClose,onSav
     </div>
    </details>
    {error&&<p className="notice error" role="alert">{error}</p>}
-   <footer className="dialog-foot"><button className="btn" type="button" disabled={busy||processing} onClick={close}>Close</button><button className="btn primary" disabled={busy||processing||!draftReady}>{busy?'Saving…':'Save prompt'}</button></footer>
+   <footer className="dialog-foot"><DialogCloseButton className="btn" disabled={busy||processing||!draftReady}>Close</DialogCloseButton><button className="btn primary" disabled={busy||processing||!draftReady}>{busy?'Saving…':'Save prompt'}</button></footer>
   </form>{aiLab&&<AILab initialText={form.prompt_text} initialTask={aiLab==='all'?'customize':aiLab} allowedTasks={aiLab==='all'?['customize','variations','optimize','smartfill','title','tags','category','improve','builder','image','ideas']:[aiLab]} dialogTitle={aiLab==='builder'?'AI Builder':aiLab==='smartfill'?'Smart Fill':'AI Tools'} onClose={()=>setAiLab(null)} onError={onError} onApply={(target,value)=>{
  if(target==='metadata'){
   const patch={};
