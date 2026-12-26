@@ -38,7 +38,7 @@ export async function POST(req){
    return json({error:'NVIDIA rate limit reached. No paid fallback will be used.',retryAfter:seconds},429,{'Retry-After':String(seconds)});
   }
   if(!response.ok){await response.body?.cancel().catch(()=>{});return json({error:providerError(response.status,input.task)},502);}
-  try{return json({...readLabResponse(await response.json()),model:AI_MODEL});}
+  try{return json({...readLabResponse(await response.json(),input.task),model:AI_MODEL});}
   catch{return json({error:'NVIDIA returned an empty or unexpected result. No automatic retry was made.'},502);}
  }finally{inFlight=false;}
 }

@@ -91,7 +91,7 @@ export default function PromptEditor({record,folders,initialFolder,onClose,onSav
     <section className="editor-ai-tools" aria-label="AI tools">
      <div className="editor-ai-heading"><strong>✦ AI tools</strong><small>NVIDIA · testing</small></div>
      <div className="editor-ai-actions">
-      <button type="button" className="btn" disabled={busy||processing||!draftReady} onClick={()=>setAiLab('improve')}>Improve</button>
+      <button type="button" className="btn" disabled={busy||processing||!draftReady} onClick={()=>setAiLab('smartfill')}>Smart Fill</button>
       <button type="button" className="btn" disabled={busy||processing||!draftReady} onClick={()=>setAiLab('builder')}>AI Builder</button>
       <button type="button" className="btn" disabled={busy||processing||!draftReady} onClick={()=>setAiLab('all')}>More AI</button>
      </div>
@@ -121,7 +121,16 @@ export default function PromptEditor({record,folders,initialFolder,onClose,onSav
    </details>
    {error&&<p className="notice error" role="alert">{error}</p>}
    <footer className="dialog-foot"><button className="btn" type="button" disabled={busy||processing} onClick={close}>Close</button><button className="btn primary" disabled={busy||processing||!draftReady}>{busy?'Saving…':'Save prompt'}</button></footer>
-  </form>{aiLab&&<AILab initialText={form.prompt_text} initialTask={aiLab==='all'?'title':aiLab} allowedTasks={aiLab==='all'?['title','tags','category','improve','builder','image','ideas']:[aiLab]} dialogTitle={aiLab==='builder'?'AI Builder':aiLab==='improve'?'Improve prompt':'AI Tools'} onClose={()=>setAiLab(null)} onError={onError} onApply={(target,value)=>{
+  </form>{aiLab&&<AILab initialText={form.prompt_text} initialTask={aiLab==='all'?'customize':aiLab} allowedTasks={aiLab==='all'?['customize','variations','optimize','smartfill','title','tags','category','improve','builder','image','ideas']:[aiLab]} dialogTitle={aiLab==='builder'?'AI Builder':aiLab==='smartfill'?'Smart Fill':'AI Tools'} onClose={()=>setAiLab(null)} onError={onError} onApply={(target,value)=>{
+ if(target==='metadata'){
+  const patch={};
+  if(typeof value.title==='string')patch.title=value.title.slice(0,250);
+  if(Array.isArray(value.tags))patch.tags=value.tags.map(t=>t.trim()).join(', ');
+  if(typeof value.category==='string')patch.collection=value.category.slice(0,180);
+  if(typeof value.tool==='string')patch.tool=value.tool.slice(0,120);
+  if(Object.keys(patch).length){setDirty(true);setForm(old=>({...old,...patch}));if(metadataPanel.current)metadataPanel.current.open=true;}
+  return;
+ }
  const key=({title:'title',tags:'tags',category:'collection',prompt:'prompt_text'})[target];
  if(!key)return;
  if(key==='title')value=value.slice(0,250);

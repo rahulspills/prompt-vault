@@ -1103,3 +1103,17 @@ input[type=checkbox],input[type=range]{accent-color:#9473ed}
  .compact-prompt-editor .form-fields>label textarea{min-height:125px;height:142px}
  .compact-prompt-editor .dialog-foot{margin-top:0}
 }
+
+/* Expanded AI actions, still one compact entry point on mobile. */
+.ai-customizer-options,.ai-metadata-list,.ai-variation-list{display:grid;gap:10px;min-width:0}
+.ai-preset-row{display:flex;flex-wrap:wrap;gap:6px}
+.ai-preset-row .btn{font-size:12px;min-height:38px;padding:6px 9px;box-shadow:none;border-width:1.5px}
+.ai-preset-row .btn.active{background:var(--lavender);color:#171322;border-color:var(--border)}
+.ai-metadata-row{display:flex;align-items:flex-start;gap:10px;padding:10px;border:1.5px solid var(--border);border-radius:10px;background:var(--soft);min-width:0}
+.ai-metadata-row>input{flex:none;margin-top:3px}
+.ai-metadata-row>span{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}
+.ai-metadata-row strong{font-size:12px;color:var(--muted)}
+.ai-metadata-row>span>span{font-size:14px;white-space:pre-wrap}
+.ai-variation{display:grid;gap:8px;min-width:0;border:1.5px solid var(--border);border-radius:10px;padding:10px}
+.ai-variation .ai-result-text{max-height:40vh}
+.detail-ai-more{font-size:13px;min-height:44px;flex:1}
