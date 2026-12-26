@@ -289,3 +289,20 @@ test('backup round trip retains prompt, resource, revision and image; restore sk
   await assert.rejects(()=>preflightBackup({...parsed,prompts:[prompt,prompt]}),/duplicate/);
  }finally{globalThis.fetch=originalFetch;globalThis.FileReader=originalReader;}
 });
+
+import {edgeMatte} from '../lib/image-matte.mjs';
+test('adaptive image matte samples the letterbox-facing edges, not the image center',()=>{
+ const size=12,pixels=new Uint8ClampedArray(size*size*4);
+ for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+  const i=(y*size+x)*4;pixels.set(x<2||x>=10?[180,120,60,255]:[40,100,200,255],i);
+ }
+ assert.equal(edgeMatte(pixels,size,'sides'),'rgb(180, 120, 60)');
+ assert.notEqual(edgeMatte(pixels,size,'top'),'rgb(180, 120, 60)');
+});
+test('adaptive matte ignores transparency and softens extreme white and black',()=>{
+ const pixels=new Uint8ClampedArray(12*12*4);
+ assert.equal(edgeMatte(pixels),null);
+ pixels.fill(255);assert.equal(edgeMatte(pixels),'rgb(215, 215, 215)');
+ for(let i=0;i<pixels.length;i+=4)pixels.set([0,0,0,255],i);
+ assert.equal(edgeMatte(pixels),'rgb(52, 52, 52)');
+});
