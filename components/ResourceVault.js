@@ -1,6 +1,8 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
 import Dialog from './Dialog';
+import dynamic from 'next/dynamic';
+const AILab=dynamic(()=>import('./AILab'));
 import {MobileIcon} from './MobileNav';
 import {request,send,upload,imagesOf,mediaSrc} from '../lib/client.mjs';
 import {prepareImage} from '../lib/image-compression.mjs';
@@ -12,7 +14,7 @@ const host=value=>{try{return new URL(value).hostname;}catch{return '';}};
 
 function ResourceEditor({record,shared,categories,onClose,onSaved,onError}){
  const info=record?resourceInfo(record):{}, [title,setTitle]=useState(record?.title||shared?.title||''),[url,setUrl]=useState(record?.video_url||shared?.url||''),[notes,setNotes]=useState(info.notes||shared?.text||''),[category,setCategory]=useState(record?resourceCategory(record.collection):''),[tags,setTags]=useState((record?.tags||[]).join(', ')),[linked,setLinked]=useState(info.linkedPrompt||null);
- const [images,setImages]=useState(record?imagesOf(record):[]),[files,setFiles]=useState([]),[compress,setCompress]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[linkSearch,setLinkSearch]=useState(''),[picks,setPicks]=useState(null);
+ const [images,setImages]=useState(record?imagesOf(record):[]),[files,setFiles]=useState([]),[compress,setCompress]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[linkSearch,setLinkSearch]=useState(''),[picks,setPicks]=useState(null),[aiLab,setAiLab]=useState(false);
  const live=useRef(true),controller=useRef(null);
  useEffect(()=>{live.current=true;return()=>{live.current=false;controller.current?.abort();};},[]);
  async function findPrompts(){
@@ -38,6 +40,7 @@ function ResourceEditor({record,shared,categories,onClose,onSaved,onError}){
  <label>Link (optional)<input type="url" inputMode="url" value={url} onChange={e=>setUrl(e.target.value)} placeholder="https://…" maxLength={2048}/></label>
  <label>Title<input value={title} onChange={e=>setTitle(e.target.value)} placeholder={host(url)||'Name your resource'} maxLength={250}/></label>
  <label>Notes<textarea rows={5} value={notes} onChange={e=>setNotes(e.target.value)} placeholder="What is useful about this?" maxLength={50000}/></label>
+ <button className="btn ai-editor-btn" type="button" disabled={busy} onClick={()=>setAiLab(true)}>✦ AI suggestions (testing)</button>
  <label>Category<input value={category} onChange={e=>setCategory(e.target.value)} list="resource-categories" placeholder="AI tools, learning, ideas…" maxLength={120}/></label>
  <datalist id="resource-categories">{categories.map(c=><option key={c.name} value={c.name}/>)}</datalist>
  <label>Tags<input value={tags} onChange={e=>setTags(e.target.value)} placeholder="Free, AI, tutorial (comma separated)" maxLength={2000}/></label>
@@ -49,7 +52,7 @@ function ResourceEditor({record,shared,categories,onClose,onSaved,onError}){
  <fieldset><legend>Link to a saved prompt (optional)</legend>{linked?<div className="resource-file"><span>{linked.title}</span><button type="button" className="btn" onClick={()=>setLinked(null)}>Remove</button></div>:<><div className="resource-lookup"><input aria-label="Find a saved prompt" value={linkSearch} onChange={e=>setLinkSearch(e.target.value)} placeholder="Search saved prompts"/><button className="btn" type="button" onClick={findPrompts}>Find</button></div>{picks&&<div className="resource-picks">{picks.length?picks.map(p=><button key={p.id} type="button" className="panel-row" onClick={()=>{setLinked({id:String(p.import_key||p.id),title:p.title});setPicks(null);}}>{p.title}</button>):<p className="small">No matching prompts.</p>}</div>}</>}</fieldset>
  {error&&<p className="notice error" role="alert">{error}</p>}
  <button type="submit" className="btn primary block" disabled={busy}>{busy?'Saving…':'Save resource'}</button>
- </form></Dialog>;
+ </form>{aiLab&&<AILab initialText={notes} initialTask="summary" allowedTasks={['title','tags','category','summary']} onClose={()=>setAiLab(false)} onError={onError} onApply={(target,value)=>{if(target==='title')setTitle(value.slice(0,250));else if(target==='tags')setTags(value.split(',').map(t=>t.trim().slice(0,80)).filter(Boolean).slice(0,25).join(', '));else if(target==='category')setCategory(value.slice(0,120));else if(target==='notes')setNotes(value);}}/>}</Dialog>;
 }
 
 export default function ResourceVault({backupRefresh,search,shared,onConsumeShare,notify,onError,onOpenPrompt}){

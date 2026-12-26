@@ -1051,3 +1051,21 @@ input[type=checkbox],input[type=range]{accent-color:#9473ed}
  .resource-filters{gap:12px;margin:0 0 7px}
  .resource-filters select{border:0;background:transparent;box-shadow:none;min-height:44px;padding:0 6px;font-size:13px}
 }
+
+/* Optional AI Lab, lazy loaded and separate from the normal gallery. */
+.ai-lab{gap:14px}
+.ai-lab-intro{display:flex;flex-direction:column;align-items:flex-start;gap:7px;border:1px solid var(--border);background:var(--soft);border-radius:12px;padding:12px}
+.ai-lab-intro p,.ai-lab fieldset p{margin:0;line-height:1.45}
+.ai-lab-intro strong{font-size:15px}
+.ai-lab .ai-lab-form{padding:0;gap:12px}
+.ai-lab textarea{width:100%;resize:vertical}
+.ai-lab .ai-consent{align-items:flex-start;font-size:13px;line-height:1.45;gap:9px}
+.ai-lab .ai-consent input{flex-shrink:0;margin-top:3px}
+.ai-lab fieldset{border:1px solid var(--border);border-radius:10px;padding:10px;min-width:0}
+.ai-image-row{display:flex;gap:8px;align-items:center;margin:8px 0;min-width:0}
+.ai-image-row img{width:65px;height:65px;object-fit:contain;border-radius:8px}
+.ai-image-row span{flex:1;min-width:0;overflow-wrap:anywhere;font-size:12px}
+.ai-result{display:flex;flex-direction:column;gap:10px;border:2px solid var(--border);background:var(--surface);padding:12px;border-radius:12px}
+.ai-result h3{font-size:15px;margin:0}
+.ai-result-text{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;font-size:14px;user-select:text;background:var(--soft);padding:12px;border-radius:8px;max-height:50vh;overflow:auto}
+.ai-editor-btn{align-self:start;font-size:13px}
