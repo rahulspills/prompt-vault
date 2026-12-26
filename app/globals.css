@@ -1188,3 +1188,10 @@ input[type=checkbox],input[type=range]{accent-color:#9473ed}
  html{background-color:var(--bg)}
  body::after{content:'';position:fixed;inset:auto 0 0;height:env(safe-area-inset-bottom,0px);background:var(--bg);pointer-events:none;z-index:1001}
 }
+
+/* Preview mattes are sampled from already-loaded thumbnails, never cropped or blurred. */
+.card-media img.adaptive-preview,.resource-preview img.adaptive-preview{
+ background-color:var(--soft);
+ background-color:color-mix(in srgb,var(--image-matte,var(--classic-sub-line)) 82%,var(--soft));
+ border-radius:10px;object-fit:contain
+}
