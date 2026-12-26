@@ -5,6 +5,9 @@ import ImageViewer from './ImageViewer';
 import {previewSrc} from '../lib/gallery.mjs';
 import {MobileIcon} from './MobileNav';
 import {imagesOf,mediaSrc,variables,fillPrompt,dateLabel} from '../lib/client.mjs';
+function highlighted(text){
+ return (text||'').split(/(\[[^\]\n]+\]|\{[^}\n]+\})/g).map((part,i)=>/^(\[.+\]|\{.+\})$/.test(part)?<mark className="classic-prompt-var" key={i}>{part}</mark>:part);
+}
 export default function PromptDetail({p,onClose,onEdit,onTemplate,onFavorite,onTrash,onRestore,onPurge,onVersion,onCopy,busy,loading=false,detailError,onRetry,onLoadHistory}){
  const images=imagesOf(p);
  const [index,setIndex]=useState(0),[compare,setCompare]=useState(false),[split,setSplit]=useState(50),[mode,setMode]=useState('prompt'),[values,setValues]=useState({});
@@ -39,7 +42,7 @@ export default function PromptDetail({p,onClose,onEdit,onTemplate,onFavorite,onT
    </div>
    <div className="detail-content">
     <nav className="detail-tabs" aria-label="Prompt details">{[['prompt','Prompt'],['builder','Builder'],['history','History']].map(([key,label])=><button key={key} className={'btn '+(mode===key?'primary':'')} aria-pressed={mode===key} disabled={key==='history'&&busy&&!loading} onClick={()=>{setMode(key);if(key==='history')onLoadHistory?.();}}>{label}{key==='history'&&Array.isArray(p.versions)?' ('+p.versions.length+')':''}</button>)}</nav>
-    {mode==='prompt'&&<><pre className="prompt-text">{p.prompt_text}</pre><button className="btn primary desktop-detail-copy" onClick={()=>copyLocal(p.prompt_text)}>{copyState||'Copy prompt'}</button></>}
+    {mode==='prompt'&&<><div className="classic-prompt-box"><div className={'classic-prompt-head badge-'+p.type}>PROMPT</div><pre className="prompt-text">{highlighted(p.prompt_text)}</pre></div><button className="btn primary desktop-detail-copy" onClick={()=>copyLocal(p.prompt_text)}>{copyState||'Copy prompt'}</button></>}
     {mode==='builder'&&<><p className="small">Fill in variables without changing the original saved prompt.</p>{vars.length?vars.map(v=><label key={v}>{v}<input value={values[v]||''} onChange={e=>setValues(old=>({...old,[v]:e.target.value}))} placeholder={'Enter '+v}/></label>):<p className="notice">Add [subject] or {'{style}'} to a prompt to create variables.</p>}<pre className="prompt-text">{built}</pre><button className="btn primary desktop-detail-copy" onClick={()=>copyLocal(built)}>{copyState||'Copy customized prompt'}</button></>}
     {mode==='history'&&<div className="history">{loading&&<p className="small" role="status">Loading history…</p>}{detailError&&<div className="notice error">{detailError} <button className="btn" onClick={onRetry}>Retry</button></div>}{Array.isArray(p.versions)&&!p.versions.length&&<p className="notice">No previous versions yet. Editing this prompt automatically preserves its previous version.</p>}{(p.versions||[]).map((v,i)=><details className="revision" key={i}><summary>Revision {p.versions.length-i} · {dateLabel(v.saved_at)}</summary><b>{v.title}</b><pre className="prompt-text">{v.prompt_text}</pre><button className="btn" disabled={busy||!!p.deleted_at} onClick={()=>{if(window.confirm('Restore this revision? Your current version will be kept in history.'))onVersion(i);}}>Restore revision</button></details>)}</div>}
     <div className="tags">{(p.tags||[]).map((t,i)=><span key={i} className="tag">{t}</span>)}</div>
