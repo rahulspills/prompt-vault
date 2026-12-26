@@ -990,3 +990,64 @@ input[type=checkbox],input[type=range]{accent-color:#9473ed}
 .resource-full-notes,.resource-url{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6}
 .resource-url{font-size:13px;color:var(--muted)}
 @media(max-width:600px){.resource-grid{grid-template-columns:1fr;gap:12px}.vault-sections{max-width:none}.resource-card{padding:12px}.resource-toolbar .btn{font-size:13px;padding:7px 10px}}
+
+/* Streamlined mobile navigation: one section switch, one search/filter row.
+   Keep desktop controls and all original gallery card styling intact. */
+.mobile-vault-sections,.classic-header .mobile-search-filter{display:none}
+.desktop-vault-sections{margin-top:12px}
+@media(max-width:850px){
+ .classic-header{
+  display:grid;grid-template-columns:minmax(0,1fr) 44px 44px;
+  grid-template-areas:"brand actions actions" "sections sections sections" "search search filter";
+  grid-template-rows:44px 40px 44px;
+  gap:6px;padding:calc(6px + env(safe-area-inset-top,0px)) 12px 9px;
+  border-bottom:1px solid var(--line);align-items:center;justify-content:stretch
+ }
+ .classic-header.resource-header{grid-template-areas:"brand actions actions" "sections sections sections" "search search search"}
+ .classic-header .brand{grid-area:brand;min-width:0;gap:8px}
+ .classic-header .brand-mark{width:34px;height:34px;flex-basis:34px;border-radius:9px;box-shadow:1px 1px 0 var(--border)}
+ .classic-header .brand strong{font-size:17px;line-height:1.2}
+ .classic-header .top-actions{grid-area:actions;justify-content:flex-end;gap:4px;margin:0}
+ .classic-header .top-actions .classic-backup,.classic-header .top-actions .classic-random,.classic-header .top-actions .desktop-add{display:none!important}
+ .classic-header .top-actions .icon-btn{width:42px;height:42px;min-height:42px;flex:0 0 42px;background:transparent;border:1px solid transparent;border-radius:10px;box-shadow:none}
+ .classic-header .top-actions .icon-btn:active{background:var(--soft);transform:none;box-shadow:none}
+ .desktop-vault-sections{display:none}
+ .classic-header .mobile-vault-sections{
+  grid-area:sections;display:grid;grid-template-columns:1fr 1fr;gap:3px;
+  margin:0;padding:3px;width:100%;max-width:none;height:40px;
+  border:1.5px solid var(--border);border-radius:11px;background:var(--surface)
+ }
+ .classic-header .mobile-vault-sections .vault-section{
+  border:0;border-radius:7px;box-shadow:none;min-height:0;height:32px;
+  font-size:13px;gap:6px;background:transparent;color:var(--muted)
+ }
+ .classic-header .mobile-vault-sections .vault-section.active{background:var(--yellow);color:#111}
+ .classic-header .search.classic-search{
+  grid-area:search;order:initial;min-width:0;width:100%;max-width:none;margin:0;
+  min-height:44px;border:1.5px solid var(--border);border-radius:12px;padding:0 11px
+ }
+ .classic-header .search.classic-search input:not([type=checkbox]):not([type=range]):not([type=file]){
+  min-width:0;font-size:16px;min-height:40px
+ }
+ .classic-header .mobile-search-filter{
+  grid-area:filter;display:grid;place-items:center;position:relative;
+  width:44px;height:44px;min-height:44px;padding:0;
+  border:1.5px solid var(--border);border-radius:12px;box-shadow:none;background:var(--surface)
+ }
+ .classic-header .mobile-search-filter .filter-count{top:-4px;right:-3px}
+ .classic-controls{display:flex;gap:12px;align-items:center;justify-content:space-between;margin:0;padding:4px 0 2px}
+ .classic-controls .classic-filter{display:none}
+ .classic-controls select.classic-mobile-filter,.classic-controls select.classic-sort{
+  display:block;flex:0 1 auto;width:auto;max-width:53%;min-height:44px;
+  border:0;border-radius:7px;background:transparent;box-shadow:none;
+  font-size:14px;padding:0 6px;font-weight:700
+ }
+ .classic-controls select.classic-sort{font-size:13px;font-weight:600;color:var(--muted)}
+ .prompt-grid.mobile-cols-2,.prompt-grid.mobile-cols-2.list-view{margin-top:6px}
+ .selection-bar{top:calc(156px + env(safe-area-inset-top,0px))}
+ .resource-toolbar{margin:8px 0 2px}
+ .resource-toolbar h1{font-size:1rem;letter-spacing:-.02em}
+ .resource-toolbar .btn{font-size:13px;min-height:40px;box-shadow:2px 2px 0 var(--border)}
+ .resource-filters{gap:12px;margin:0 0 7px}
+ .resource-filters select{border:0;background:transparent;box-shadow:none;min-height:44px;padding:0 6px;font-size:13px}
+}
