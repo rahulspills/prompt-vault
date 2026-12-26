@@ -5,7 +5,7 @@ import dynamic from 'next/dynamic';
 const AILab=dynamic(()=>import('./AILab'));
 import ReferenceLibrary from './ReferenceLibrary';
 import {readPrivate,writePrivate,removePrivate,packMedia,unpackMedia,warmPrivateKey} from '../lib/private-state.mjs';
-import {imagesOf,mediaSrc,upload,send} from '../lib/client.mjs';
+import {imagesOf,mediaSrc,upload,send,newCreateId} from '../lib/client.mjs';
 import {prepareImage} from '../lib/image-compression.mjs';
 const start={type:'image',title:'',prompt_text:'',tool:'Gemini',tags:[],collection:'',is_favorite:false,video_url:'',rating:0};
 function Thumbnail({value,onRemove}){
@@ -19,18 +19,19 @@ export default function PromptEditor({record,folders,initialFolder,onClose,onSav
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[processing,setProcessing]=useState(false),[compress,setCompress]=useState(false),[imageNotice,setImageNotice]=useState('');
  const [draftStatus,setDraftStatus]=useState('Checking draft…'),[draftReady,setDraftReady]=useState(false),[dirty,setDirty]=useState(false),[reference,setReference]=useState(null),[aiLab,setAiLab]=useState(null);
  const draftName='draft:'+ (template?'copy:'+record?.id:record?.id?'edit:'+record.id:'new');
- const queue=useRef(Promise.resolve()), timer=useRef(null), snapshot=useRef(null), ceased=useRef(false), metadataPanel=useRef(null), mediaPanel=useRef(null);
+ const queue=useRef(Promise.resolve()), timer=useRef(null), snapshot=useRef(null), ceased=useRef(false), metadataPanel=useRef(null), mediaPanel=useRef(null), saving=useRef(false), alive=useRef(true), saveController=useRef(null), createId=useRef(null);
  snapshot.current={form,result,before};
- useEffect(()=>{let live=true;warmPrivateKey().then(()=>readPrivate(draftName)).then(d=>{if(!live)return;if(d&&window.confirm('Recover your unfinished prompt draft?')){setForm(d.form);setResult(d.result.map(unpackMedia));setBefore(unpackMedia(d.before));setDirty(true);setDraftStatus('Draft recovered');}else if(d){return removePrivate(draftName).then(()=>{if(live)setDraftStatus('Draft discarded');});}else setDraftStatus('Draft recovery enabled');}).catch(()=>{if(live)setDraftStatus('Draft recovery unavailable on this device');}).finally(()=>{if(live)setDraftReady(true);});return()=>{live=false;clearTimeout(timer.current);};},[draftName]);
+ useEffect(()=>{alive.current=true;return()=>{alive.current=false;saveController.current?.abort();};},[]);
+ useEffect(()=>{let live=true;warmPrivateKey().then(()=>readPrivate(draftName)).then(d=>{if(!live)return;if(d&&window.confirm('Recover your unfinished prompt draft?')){if(typeof d.createId==='string')createId.current=d.createId;setForm(d.form);setResult(d.result.map(unpackMedia));setBefore(unpackMedia(d.before));setDirty(true);setDraftStatus('Draft recovered');}else if(d){return removePrivate(draftName).then(()=>{if(live)setDraftStatus('Draft discarded');});}else setDraftStatus('Draft recovery enabled');}).catch(()=>{if(live)setDraftStatus('Draft recovery unavailable on this device');}).finally(()=>{if(live)setDraftReady(true);});return()=>{live=false;clearTimeout(timer.current);};},[draftName]);
  function persist(){
   clearTimeout(timer.current);if(!dirty||!draftReady||ceased.current)return queue.current;
   const data=snapshot.current;
-  queue.current=queue.current.catch(()=>{}).then(async()=>{const {versions,search_text,import_key,previewUrl,...safe}=data.form;await writePrivate(draftName,{form:safe,result:await Promise.all(data.result.map(packMedia)),before:await packMedia(data.before)});if(!ceased.current)setDraftStatus('Draft saved on this device');}).catch(()=>{if(!ceased.current)setDraftStatus('Draft not saved — device storage unavailable');});
+  queue.current=queue.current.catch(()=>{}).then(async()=>{const {versions,search_text,import_key,previewUrl,...safe}=data.form;await writePrivate(draftName,{form:safe,result:await Promise.all(data.result.map(packMedia)),before:await packMedia(data.before),createId:createId.current});if(alive.current&&!ceased.current)setDraftStatus('Draft saved on this device');}).catch(()=>{if(alive.current&&!ceased.current)setDraftStatus('Draft not saved — device storage unavailable');});
   return queue.current;
  }
  useEffect(()=>{if(!dirty||!draftReady)return;setDraftStatus('Saving draft…');timer.current=setTimeout(persist,350);return()=>clearTimeout(timer.current);},[form,result,before,dirty,draftReady]);
  useEffect(()=>{function hide(){if(document.visibilityState==='hidden')persist();}document.addEventListener('visibilitychange',hide);return()=>document.removeEventListener('visibilitychange',hide);});
- async function close(){await persist();onClose();}
+ async function close(){if(saving.current||processing)return;await persist();if(alive.current)onClose();}
  const set=(key,value)=>{setDirty(true);setForm(p=>({...p,[key]:value}));};
  async function addFiles(picked,original=false){
   if(busy||processing||!picked.length)return;
@@ -62,29 +63,32 @@ export default function PromptEditor({record,folders,initialFolder,onClose,onSav
   }catch(e){setError(e.message);}
  }
  async function save(e){
-  e.preventDefault();if(processing||busy||!draftReady)return;setBusy(true);setError('');
+  e.preventDefault();if(processing||saving.current||!draftReady)return;saving.current=true;const abort=new AbortController();saveController.current=abort;setBusy(true);setError('');
   try{
+   const editing=record?.id&&!template;if(!editing&&!createId.current)createId.current=newCreateId();
+   await persist();if(!alive.current)return;
    const uploaded=[];
    for(let i=0;i<result.length;i++){
     const image=result[i];
-    uploaded.push(typeof image==='string'?image:await upload(image));
-    setResult([...uploaded,...result.slice(i+1)]);
+    uploaded.push(typeof image==='string'?image:await upload(image,abort.signal));
+    if(!alive.current)return;setResult([...uploaded,...result.slice(i+1)]);
    }
    // Retain successful uploads in this editor on retry.
    setResult(uploaded);
-   const oldImage=before&&typeof before!=='string'?await upload(before):before;
-   setBefore(oldImage);
+   const oldImage=before&&typeof before!=='string'?await upload(before,abort.signal):before;
+   if(!alive.current)return;setBefore(oldImage);
    const payload={...form,tags:form.tags.split(',').map(v=>v.trim()).filter(Boolean),image_urls:uploaded,original_image_url:oldImage};
    delete payload.previewUrl;delete payload.versions;delete payload.search_text;delete payload.import_key;
-   const editing=record?.id&&!template;
-   const saved=await send(editing?'/api/prompts/'+encodeURIComponent(record.id):'/api/prompts',editing?'PUT':'POST',payload);
+   if(!editing)payload.create_id=createId.current;
+   const saved=await send(editing?'/api/prompts/'+encodeURIComponent(record.id):'/api/prompts',editing?'PUT':'POST',payload,{signal:abort.signal});
+   if(!alive.current)return;
    ceased.current=true;clearTimeout(timer.current);await queue.current;await removePrivate(draftName).catch(()=>{});onSave(saved);
-  }catch(e){setError(e.message);if(e.status===401)onError(e);}
-  finally{setBusy(false);}
+  }catch(e){if(alive.current&&!abort.signal.aborted){setError(e.message);if(e.status===401)onError(e);}}
+  finally{saving.current=false;if(alive.current)setBusy(false);}
  }
  return <Dialog title={record?.id&&!template?'Edit prompt':'New prompt'} onClose={close} busy={busy||processing||!draftReady} wide kind="editor">
-  <form className="editor compact-prompt-editor" onSubmit={save} onPaste={pasteImage} onInvalidCapture={e=>{const panel=e.target.closest('details');if(panel)panel.open=true;}}>
-   <div className="form-fields">
+  <form className="editor compact-prompt-editor" aria-busy={busy} onSubmit={save} onPaste={pasteImage} onInvalidCapture={e=>{const panel=e.target.closest('details');if(panel)panel.open=true;}}>
+   <div className="form-fields" inert={busy||!draftReady}>
     <p className="editor-draft-line small" role="status">{draftStatus}</p>
     <label>Title<input required maxLength={250} value={form.title} onChange={e=>set('title',e.target.value)} placeholder="Premium studio portrait"/></label>
     <label>Prompt<textarea required rows={6} maxLength={60000} value={form.prompt_text} onChange={e=>set('prompt_text',e.target.value)} placeholder="Create an image of [subject] in {style}…"/><small>{form.prompt_text.length.toLocaleString()} characters · [variables] work in Builder</small></label>
@@ -108,7 +112,7 @@ export default function PromptEditor({record,folders,initialFolder,onClose,onSav
      </div>
     </details>
    </div>
-   <details className="editor-disclosure editor-media-disclosure" ref={mediaPanel}>
+   <details className="editor-disclosure editor-media-disclosure" ref={mediaPanel} inert={busy||!draftReady}>
     <summary><span>Images<small>{result.length}/5 results · {before?'Before image added':'No before image'}{processing?' · Preparing…':''}</small></span><span className="disclosure-chevron" aria-hidden="true">⌄</span></summary>
     <div className="editor-media">
     <label className="check compress-option"><input type="checkbox" checked={compress} onChange={e=>setCompress(e.target.checked)} disabled={processing||busy}/> Compress images over 3 MB on this device</label><h3>Before image</h3><p className="small">Original or reference for comparison.</p>

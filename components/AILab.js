@@ -2,7 +2,7 @@
 import {useEffect,useRef,useState} from 'react';
 import Dialog from './Dialog';
 import {AI_TASKS,MAX_AI_TEXT,MAX_AI_IMAGE,MAX_AI_INSTRUCTION,AI_OPTIMIZER_TOOLS,AI_CUSTOMIZER_PRESETS} from '../lib/ai-lab.mjs';
-import {request} from '../lib/client.mjs';
+import {request,networkMessage} from '../lib/client.mjs';
 import {MobileIcon} from './MobileNav';
 
 let localCooldownUntil=0;
@@ -29,10 +29,10 @@ export default function AILab({onClose,onError,onApply,initialText='',initialTas
   try{const response=await fetch('/api/ai-lab',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',cache:'no-store',signal:c.signal,body:JSON.stringify({task,text,consent:true,...(task==='image'?{image:image.value}:{}),...(task==='customize'?{instruction}:{}),...(task==='optimize'?{platform}:{})})});const data=await response.json();if(!mounted.current||c.signal.aborted)return;
    if(!response.ok){if(response.status===429){const seconds=Math.max(5,Number(data.retryAfter)||60);localCooldownUntil=Date.now()+seconds*1000;setCooldown(seconds);}if(response.status===401)onError?.(Object.assign(Error(data.error),{status:401}));throw Error(data.error||'AI request failed.');}
    setResult({...data,target:config.target});setMetadataFields(metadataKeys);setConsent(false);
-  }catch(e){if(mounted.current&&!c.signal.aborted)setError(e.message||'AI request failed.');}
-  finally{running.current=false;if(mounted.current&&!c.signal.aborted)setBusy(false);}
+  }catch(e){if(mounted.current&&!c.signal.aborted)setError(networkMessage(e));}
+  finally{running.current=false;if(mounted.current&&controller.current===c){controller.current=null;setBusy(false);}}
  }
- function cancel(){controller.current?.abort();setBusy(false);setConsent(false);setError('Request canceled. NVIDIA may already have received the input.');}
+ function cancel(){controller.current?.abort();setConsent(false);setError('Request canceled. NVIDIA may already have received the input.');}
  async function copy(value=result?.output,key='all'){try{await navigator.clipboard.writeText(value);setCopied(key);}catch{setError('Clipboard unavailable. Select the result and copy manually.');}}
  function apply(value=result?.output,target=result?.target){if(!result||!onApply||!target)return;if(window.confirm(applyConfirmation)){onApply(target,value,{text});onClose();}}
  function applyMetadata(){const chosen=Object.fromEntries(metadataFields.map(key=>[key,result.structured[key]]));if(metadataFields.length)apply(chosen,'metadata');}

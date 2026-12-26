@@ -1126,3 +1126,13 @@ input[type=checkbox],input[type=range]{accent-color:#9473ed}
 .resource-ai-actions .btn:first-child{background:var(--lavender);color:#171322}
 @media(max-width:420px){.resource-toolbar{gap:6px}.resource-toolbar-actions{gap:6px}.resource-toolbar-actions .btn{font-size:12px;padding:6px 8px}.resource-toolbar h1{font-size:14px}}
 @media(max-width:340px){.resource-toolbar{flex-wrap:wrap}.resource-toolbar-actions{margin-left:auto}}
+
+/* Stability polish: keep form controls visible above the mobile keyboard. */
+.resource-editor-fields{display:grid;gap:12px;min-width:0}
+.dialog .dialog-inner{scroll-padding-top:76px;scroll-padding-bottom:78px}
+.dialog input,.dialog textarea,.dialog select{scroll-margin-block:10px}
+@media(max-width:850px){
+ .dialog.dialog-editor[open],.dialog.dialog-panel[open],.dialog.dialog-detail[open]{bottom:var(--vault-keyboard-offset,0px);max-height:var(--vault-keyboard-height,92dvh)}
+ .dialog .dialog-head .icon-btn{min-height:44px;width:44px}
+}
+@media(prefers-reduced-motion:reduce){.dialog,.dialog[open],.btn,.card,.resource-card{animation-duration:0.01ms!important;transition-duration:0.01ms!important;scroll-behavior:auto!important}}

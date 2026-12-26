@@ -2,7 +2,7 @@ import { db } from '../../../lib/supabase';
 import { guard,json } from '../../../lib/auth';
 import { signPreviews } from '../../../lib/preview-signing';
 import { previewPaths } from '../../../lib/gallery.mjs';
-import { validatePrompt,versions,Invalid,ID } from '../../../lib/validation.mjs';
+import { validatePrompt,versions,Invalid,ID,createKey } from '../../../lib/validation.mjs';
 import {resourceScope,isResourceCollection,validateResource,validateStoredResource} from '../../../lib/resources.mjs';
 export const dynamic='force-dynamic';
 const FIELDS='id,import_key,title,prompt_text,type,tool,tags,collection,image_urls,result_image_url,original_image_url,video_url,is_favorite,rating,created_at,updated_at,deleted_at';
@@ -42,14 +42,27 @@ export async function POST(req) {
   const denied=guard(req);if(denied)return denied;
   try {
     const body=await req.json(), resource=new URL(req.url).searchParams.get('resource')==='1';
+    if(!body||typeof body!=='object'||Array.isArray(body))throw new Invalid('Invalid prompt.');
+    if(body.create_id!=null&&body.import_id!=null)throw new Invalid('Invalid save request.');
+    const key=body.create_id==null?null:createKey(body.create_id);
+    async function replay(){
+      if(!key)return null;
+      const {data,error}=await db().from('prompts').select('*').eq('import_key',key).maybeSingle();
+      if(error)throw error;
+      if(data&&isResourceCollection(data.collection)!==resource)throw new Invalid('Save request belongs to a different record type.');
+      return data;
+    }
+    const previous=await replay();
+    if(previous)return json({...previous,replayed:true});
     const importedResource=!!body.import_id&&isResourceCollection(body.collection);
     if(!resource&&!importedResource&&isResourceCollection(body.collection))throw new Invalid('Reserved collection.');
     const payload=resource?validateResource(body):importedResource?validateStoredResource(body):validatePrompt(body);
     if(!resource&&!importedResource&&isResourceCollection(payload.collection))throw new Invalid('Reserved collection.');
+    if(key)payload.import_key=key;
     if(resource&&payload.video_url&&!body.import_id){
       const {data:duplicate,error:dupError}=await resourceScope(db().from('prompts').select('id,deleted_at').eq('video_url',payload.video_url),true).limit(1);
       if(dupError)throw dupError;
-      if(duplicate?.length)return json({error:duplicate[0].deleted_at?'Link already exists in Resource Trash. Restore it there.':'This link is already saved in Resources.'},409);
+      if(duplicate?.length){const repeated=await replay();if(repeated)return json({...repeated,replayed:true});return json({error:duplicate[0].deleted_at?'Link already exists in Resource Trash. Restore it there.':'This link is already saved in Resources.'},409);}
     }
     if(body.import_id){
       if(typeof body.import_id!=='string'||!ID.test(body.import_id))throw new Invalid('Invalid backup ID.');
@@ -67,6 +80,7 @@ export async function POST(req) {
       if(body.deleted_at && !isNaN(Date.parse(body.deleted_at)))payload.deleted_at=new Date(body.deleted_at).toISOString();
     }
     const {data,error}=await db().from('prompts').insert(payload).select().single();
+    if(error?.code==='23505'&&key){const repeated=await replay();if(repeated)return json({...repeated,replayed:true});}
     if(error?.code==='23505' && body.import_id)return json({skipped:true});
     if(error)return json({error:'Could not save prompt.'},500);
     return json(data,201);
