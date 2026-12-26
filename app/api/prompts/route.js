@@ -3,15 +3,17 @@ import { guard,json } from '../../../lib/auth';
 import { signPreviews } from '../../../lib/preview-signing';
 import { previewPaths } from '../../../lib/gallery.mjs';
 import { validatePrompt,versions,Invalid,ID } from '../../../lib/validation.mjs';
+import {resourceScope,isResourceCollection,validateResource,validateStoredResource} from '../../../lib/resources.mjs';
 export const dynamic='force-dynamic';
-const FIELDS='id,title,prompt_text,type,tool,tags,collection,image_urls,result_image_url,original_image_url,video_url,is_favorite,rating,created_at,updated_at,deleted_at';
+const FIELDS='id,import_key,title,prompt_text,type,tool,tags,collection,image_urls,result_image_url,original_image_url,video_url,is_favorite,rating,created_at,updated_at,deleted_at';
 export async function GET(req) {
   const denied=guard(req);if(denied)return denied;
   try {
     const q=new URL(req.url).searchParams, page=Math.max(0,Math.min(99999,Number.parseInt(q.get('page')||'0',10)||0)), limit=24;
-    const backup=q.get('backup')==='1';
+    const backup=q.get('backup')==='1',resource=q.get('resource')==='1';
     let query=db().from('prompts').select(backup?'*':FIELDS,{count:'exact'});
     if(!backup){
+      query=resourceScope(query,resource);
       query=q.get('trash')==='1'?query.not('deleted_at','is',null):query.is('deleted_at',null);
       if(q.get('favorite')==='1')query=query.eq('is_favorite',true);
       if(['image','video','chat','other'].includes(q.get('type')))query=query.eq('type',q.get('type'));
@@ -39,7 +41,16 @@ export async function GET(req) {
 export async function POST(req) {
   const denied=guard(req);if(denied)return denied;
   try {
-    const body=await req.json(), payload=validatePrompt(body);
+    const body=await req.json(), resource=new URL(req.url).searchParams.get('resource')==='1';
+    const importedResource=!!body.import_id&&isResourceCollection(body.collection);
+    if(!resource&&!importedResource&&isResourceCollection(body.collection))throw new Invalid('Reserved collection.');
+    const payload=resource?validateResource(body):importedResource?validateStoredResource(body):validatePrompt(body);
+    if(!resource&&!importedResource&&isResourceCollection(payload.collection))throw new Invalid('Reserved collection.');
+    if(resource&&payload.video_url&&!body.import_id){
+      const {data:duplicate,error:dupError}=await resourceScope(db().from('prompts').select('id,deleted_at').eq('video_url',payload.video_url),true).limit(1);
+      if(dupError)throw dupError;
+      if(duplicate?.length)return json({error:duplicate[0].deleted_at?'Link already exists in Resource Trash. Restore it there.':'This link is already saved in Resources.'},409);
+    }
     if(body.import_id){
       if(typeof body.import_id!=='string'||!ID.test(body.import_id))throw new Invalid('Invalid backup ID.');
       const {data:existing,error:lookupError}=await db().from('prompts').select('id').eq('import_key',body.import_id).maybeSingle();

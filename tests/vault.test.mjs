@@ -87,3 +87,25 @@ test('gallery snapshots are bounded to eight entries and clearable on lock or mu
  assert.equal(cache.size,8);assert.equal(recallView(cache,'0',0),null);
  cache.clear();assert.equal(recallView(cache,'9',0),null);
 });
+
+import {RESOURCE_PREFIX,isResourceCollection,resourceCategory,resourceScope,normalizedResourceUrl,resourceInfo,validateResource,validateStoredResource} from '../lib/resources.mjs';
+test('resource metadata survives existing backup validation without losing notes, tags, link or image',()=>{
+ const record=validateResource({url:'https://example.com',notes:'Useful link\nSave for later',category:'AI',tags:['free'],image_urls:['vault:resource.webp'],linkedPrompt:{id:'42',title:'My prompt'},is_favorite:true});
+ assert.equal(record.title,'example.com');assert.equal(record.video_url,'https://example.com/');assert.equal(resourceCategory(record.collection),'AI');assert.equal(isResourceCollection(record.collection),true);assert.equal(record.type,'other');
+ assert.deepEqual(resourceInfo(record),{notes:'Useful link\nSave for later',linkedPrompt:{id:'42',title:'My prompt'}});
+ assert.deepEqual(validateStoredResource(record),record);assert.deepEqual(validatePrompt(record),record);
+ assert.equal(versions([record])[0].collection,record.collection);
+});
+test('resource supports notes and image-only records and rejects abusive URLs or blank records',()=>{
+ assert.equal(validateResource({title:'Note',notes:'Useful info'}).video_url,null);
+ assert.equal(validateResource({title:'Screenshot',image_urls:['vault:image.webp']}).result_image_url,'vault:image.webp');
+ for(const url of ['javascript:alert(1)','ftp://example.com','https://user:pass@example.com/','not a url'])assert.throws(()=>normalizedResourceUrl(url),Invalid);
+ assert.throws(()=>validateResource({title:'Empty'}),Invalid);
+ assert.equal(isResourceCollection('Other resources'),false);
+});
+test('normal and resource query scopes use opposite filters with literal prefix',()=>{
+ const q={like:(...args)=>['like',...args],not:(...args)=>['not',...args]};
+ assert.deepEqual(resourceScope(q,true),['like','collection',RESOURCE_PREFIX+'%']);
+ assert.deepEqual(resourceScope(q,false),['not','collection','like',RESOURCE_PREFIX+'%']);
+ assert.equal(/[%_]/.test(RESOURCE_PREFIX),false);
+});

@@ -948,3 +948,45 @@ input[type=checkbox],input[type=range]{accent-color:#9473ed}
 /* Native mobile tap feedback must never paint the clickable card body. */
 .prompt-grid .card,.prompt-grid .card *{-webkit-tap-highlight-color:transparent}
 .prompt-grid .card-actions,.prompt-grid .card-more{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+
+/* Resource Vault — the same classic visual language, with a compact list-first layout. */
+.vault-sections{display:flex;gap:8px;margin:0 0 13px;padding:0;max-width:440px}
+.vault-section{display:flex;align-items:center;justify-content:center;gap:8px;flex:1;min-height:43px;border:2px solid var(--border);border-radius:11px;background:var(--surface);color:var(--ink);font-weight:800;box-shadow:2px 2px 0 var(--border);cursor:pointer;-webkit-tap-highlight-color:transparent}
+.vault-section.active{background:var(--yellow);color:#111}
+.resource-vault{min-width:0}
+.resource-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:8px 0 14px}
+.resource-toolbar h1{font-size:clamp(1.3rem,3vw,1.8rem);letter-spacing:-.04em;margin:0}
+.resource-toolbar h1 small{font-size:.8rem;color:var(--muted);margin-left:4px}
+.resource-filters{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:15px}
+.resource-filters select{min-width:0;min-height:42px}
+.resource-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(275px,1fr));gap:14px;margin-bottom:18px}
+.resource-card{min-width:0;display:flex;flex-direction:column;gap:11px;padding:14px;border:2px solid var(--border);background:var(--surface);border-radius:15px;box-shadow:var(--shadow);-webkit-tap-highlight-color:transparent}
+.resource-card *{-webkit-tap-highlight-color:transparent}
+.resource-card-heading{display:flex;align-items:center;gap:10px;min-width:0}
+.resource-icon{width:40px;height:40px;display:grid;place-items:center;border:2px solid var(--border);border-radius:10px;background:var(--lavender);color:#111;flex-shrink:0}
+.resource-title{display:flex;flex-direction:column;gap:3px;flex:1;min-width:0;text-align:left;border:0;background:none;color:var(--ink);padding:0;cursor:pointer}
+.resource-title strong,.resource-title small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.resource-title strong{font-size:16px}.resource-title small{color:var(--muted);font-size:12px}
+.resource-card-heading .icon-btn{height:35px;min-height:35px;width:35px;flex-shrink:0}
+.resource-notes{font-size:14px;line-height:1.5;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;margin:0}
+.resource-preview{border:1.5px solid var(--border);border-radius:10px;background:var(--soft);padding:5px;overflow:hidden;cursor:pointer;height:150px}
+.resource-preview img{height:100%;width:100%;object-fit:contain}
+.resource-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:auto}
+.resource-actions .btn{min-height:41px;font-size:13px;flex:1}
+.resource-actions .icon-btn{flex:0 0 42px}
+.resource-actions .favorite{background:var(--yellow);color:#111}
+.resource-link{text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+.resource-linked{font-size:13px;font-weight:700;text-align:left;overflow-wrap:anywhere;background:var(--soft);color:var(--ink);border:1px solid var(--border);border-radius:8px;padding:7px 10px;cursor:pointer}
+.resource-editor fieldset{border:1px solid var(--line);padding:12px;border-radius:10px;min-width:0}
+.resource-editor legend{font-weight:700;font-size:13px}
+.resource-lookup,.resource-file{display:flex;align-items:center;gap:8px}
+.resource-lookup input,.resource-file span{flex:1;min-width:0;overflow-wrap:anywhere}
+.resource-picks{max-height:200px;overflow:auto;margin-top:8px}
+.resource-attachments{display:flex;gap:8px;flex-wrap:wrap}
+.resource-attachments>div{position:relative;width:85px;height:85px}
+.resource-attachments img{width:100%;height:100%;object-fit:contain;border:1px solid var(--border);border-radius:8px}
+.resource-attachments .btn{position:absolute;top:2px;right:2px;min-height:25px;padding:0 7px}
+.resource-full-image{display:block;width:100%;max-height:400px;object-fit:contain;background:var(--soft);border:1px solid var(--border);border-radius:10px}
+.resource-full-notes,.resource-url{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6}
+.resource-url{font-size:13px;color:var(--muted)}
+@media(max-width:600px){.resource-grid{grid-template-columns:1fr;gap:12px}.vault-sections{max-width:none}.resource-card{padding:12px}.resource-toolbar .btn{font-size:13px;padding:7px 10px}}
