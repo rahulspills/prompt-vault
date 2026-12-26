@@ -1,6 +1,8 @@
 'use client';
 import {useState,useEffect,useRef} from 'react';
 import Dialog from './Dialog';
+import dynamic from 'next/dynamic';
+const AILab=dynamic(()=>import('./AILab'));
 import ReferenceLibrary from './ReferenceLibrary';
 import {readPrivate,writePrivate,removePrivate,packMedia,unpackMedia,warmPrivateKey} from '../lib/private-state.mjs';
 import {imagesOf,mediaSrc,upload,send} from '../lib/client.mjs';
@@ -15,7 +17,7 @@ export default function PromptEditor({record,folders,initialFolder,onClose,onSav
  const [form,setForm]=useState(()=>({...start,collection:initialFolder||'',...record,title:template?(record?.title||'')+' (copy)':record?.title||'',tags:(record?.tags||[]).join(', '),video_url:record?.video_url||'',is_favorite:template?false:!!record?.is_favorite}));
  const [result,setResult]=useState(()=>template?[]:imagesOf(record)),[before,setBefore]=useState(()=>template?null:record?.original_image_url||null);
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[processing,setProcessing]=useState(false),[compress,setCompress]=useState(false),[imageNotice,setImageNotice]=useState('');
- const [draftStatus,setDraftStatus]=useState('Checking draft…'),[draftReady,setDraftReady]=useState(false),[dirty,setDirty]=useState(false),[reference,setReference]=useState(null);
+ const [draftStatus,setDraftStatus]=useState('Checking draft…'),[draftReady,setDraftReady]=useState(false),[dirty,setDirty]=useState(false),[reference,setReference]=useState(null),[aiLab,setAiLab]=useState(false);
  const draftName='draft:'+ (template?'copy:'+record?.id:record?.id?'edit:'+record.id:'new');
  const queue=useRef(Promise.resolve()), timer=useRef(null), snapshot=useRef(null), ceased=useRef(false);
  snapshot.current={form,result,before};
@@ -87,6 +89,7 @@ export default function PromptEditor({record,folders,initialFolder,onClose,onSav
     <div className="form-pair"><label>Type<select value={form.type} onChange={e=>set('type',e.target.value)}>{['image','video','chat','other'].map(t=><option key={t}>{t}</option>)}</select></label><label>AI tool<input maxLength={120} value={form.tool||''} onChange={e=>set('tool',e.target.value)} placeholder="Gemini / ChatGPT"/></label></div>
     <label>Collection / folder<input list="vault-collections" maxLength={180} value={form.collection||''} onChange={e=>set('collection',e.target.value)} placeholder="Portraits / Paper art"/><datalist id="vault-collections">{folders.filter(f=>f.name).map(f=><option key={f.name} value={f.name}/>)}</datalist><small>Use / for nested folder paths, or leave blank.</small></label>
     <label>Prompt<textarea required rows={10} maxLength={60000} value={form.prompt_text} onChange={e=>set('prompt_text',e.target.value)} placeholder="Create an image of [subject] in {style}…"/><small>{form.prompt_text.length.toLocaleString()} characters · brackets create reusable variables</small></label>
+    <button type="button" className="btn ai-editor-btn" disabled={busy||processing||!draftReady} onClick={()=>setAiLab(true)}>✦ AI suggestions (testing)</button>
     <label>Tags<input value={form.tags} onChange={e=>set('tags',e.target.value)} placeholder="portrait, studio, editorial"/></label>
     <label>Source link (optional)<input type="url" value={form.video_url} onChange={e=>set('video_url',e.target.value)} placeholder="https://… (website, video, post)"/></label>
     <label>Rating<select value={form.rating||0} onChange={e=>set('rating',Number(e.target.value))}>{[0,1,2,3,4,5].map(n=><option key={n} value={n}>{n?'★'.repeat(n):'Not rated'}</option>)}</select></label><label className="check"><input type="checkbox" checked={form.is_favorite} onChange={e=>set('is_favorite',e.target.checked)}/> Favorite this prompt</label>
@@ -101,7 +104,15 @@ export default function PromptEditor({record,folders,initialFolder,onClose,onSav
    </div>
    {error&&<p className="notice error" role="alert">{error}</p>}
    <footer className="dialog-foot"><button className="btn" type="button" disabled={busy||processing} onClick={close}>Close</button><button className="btn primary" disabled={busy||processing||!draftReady}>{busy?'Saving…':'Save prompt'}</button></footer>
-  </form>{reference&&<ReferenceLibrary onClose={()=>setReference(null)} onPick={value=>{setDirty(true);if(reference==='before')setBefore(value);else setResult(old=>[...old,value].slice(0,5));setReference(null);}}/>}
+  </form>{aiLab&&<AILab initialText={form.prompt_text} initialTask="improve" allowedTasks={['title','tags','category','improve','builder','image','ideas']} onClose={()=>setAiLab(false)} onError={onError} onApply={(target,value)=>{
+ const key=({title:'title',tags:'tags',category:'collection',prompt:'prompt_text'})[target];
+ if(!key)return;
+ if(key==='title')value=value.slice(0,250);
+ if(key==='collection')value=value.slice(0,180);
+ if(key==='tags')value=value.split(',').map(t=>t.trim().slice(0,80)).filter(Boolean).slice(0,25).join(', ');
+ set(key,value);
+ }}/>}
+   {reference&&<ReferenceLibrary onClose={()=>setReference(null)} onPick={value=>{setDirty(true);if(reference==='before')setBefore(value);else setResult(old=>[...old,value].slice(0,5));setReference(null);}}/>}
  </Dialog>;
 }
 

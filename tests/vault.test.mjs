@@ -109,3 +109,27 @@ test('normal and resource query scopes use opposite filters with literal prefix'
  assert.deepEqual(resourceScope(q,false),['not','collection','like',RESOURCE_PREFIX+'%']);
  assert.equal(/[%_]/.test(RESOURCE_PREFIX),false);
 });
+
+import {AI_MODEL,AI_ENDPOINT,AI_TASKS,labEnabled,validateLabInput,buildLabRequest,readLabResponse,retryDelay} from '../lib/ai-lab.mjs';
+test('NVIDIA lab requires both an opt-in flag and private key and accepts only explicit consent',()=>{
+ assert.equal(labEnabled({NVIDIA_API_KEY:'example-testing-key'}),false);
+ assert.equal(labEnabled({NVIDIA_LAB_ENABLED:'true',NVIDIA_API_KEY:'example-testing-key'}),true);
+ assert.throws(()=>validateLabInput({task:'improve',text:'sample',consent:false}),/Confirm/);
+ assert.throws(()=>validateLabInput({task:'unknown',text:'sample',consent:true}),/supported/);
+ assert.throws(()=>validateLabInput({task:'title',text:'x'.repeat(12001),consent:true}),/12,000/);
+});
+test('AI tasks always use one fixed model, bounded output, no tool calls or external image URL',()=>{
+ for(const task of Object.keys(AI_TASKS)){
+  const body=buildLabRequest(validateLabInput({task,text:'sample',consent:true,...(task==='image'?{image:'data:image/png;base64,AAAA'}:{})}));
+  assert.equal(body.model,AI_MODEL);assert.equal(body.stream,false);assert.equal(body.chat_template_kwargs.enable_thinking,false);assert.ok(body.max_tokens<=1200);assert.equal(body.tools,undefined);
+ }
+ assert.equal(AI_ENDPOINT,'https://integrate.api.nvidia.com/v1/chat/completions');
+ assert.throws(()=>validateLabInput({task:'image',text:'',consent:true,image:'https://example.com/image.png'}),/supported/);
+ assert.throws(()=>validateLabInput({task:'title',text:'sample',image:'data:image/png;base64,AAAA',consent:true}),/Only Image/);
+});
+test('AI result excludes reasoning and parses provider rate limits',()=>{
+ const result=readLabResponse({choices:[{message:{content:'  Useful result ',reasoning_content:'private'},finish_reason:'length'}],usage:{prompt_tokens:10,completion_tokens:20}});
+ assert.deepEqual(result,{output:'Useful result',truncated:true,usage:{input:10,output:20}});
+ assert.throws(()=>readLabResponse({choices:[{message:{reasoning_content:'not output'}}]}),/no usable/);
+ assert.equal(retryDelay('120'),120);assert.equal(retryDelay(null),60);assert.equal(retryDelay('invalid'),60);
+});
