@@ -950,9 +950,18 @@ input[type=checkbox],input[type=range]{accent-color:#9473ed}
 .prompt-grid .card-actions,.prompt-grid .card-more{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 
 /* Resource Vault — the same classic visual language, with a compact list-first layout. */
-.vault-sections{display:flex;gap:8px;margin:0 0 13px;padding:0;max-width:440px}
-.vault-section{display:flex;align-items:center;justify-content:center;gap:8px;flex:1;min-height:43px;border:2px solid var(--border);border-radius:11px;background:var(--surface);color:var(--ink);font-weight:800;box-shadow:2px 2px 0 var(--border);cursor:pointer;-webkit-tap-highlight-color:transparent}
-.vault-section.active{background:var(--yellow);color:#111}
+.vault-sections{position:relative;isolation:isolate;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;gap:0;margin:0 0 13px;padding:4px;max-width:440px;min-height:52px;border-radius:18px;background:var(--soft);box-shadow:inset 0 0 0 1px var(--classic-sub-line)}
+.vault-sections::before{content:'';position:absolute;z-index:0;top:4px;bottom:4px;left:4px;width:calc((100% - 8px)/2);border-radius:14px;background:var(--ink);pointer-events:none}
+.vault-sections[data-section="resources"]::before{transform:translateX(100%)}
+.vault-section{position:relative;z-index:1;display:flex;align-items:center;justify-content:center;gap:8px;min-width:0;min-height:44px;padding:0 8px;border:0;border-radius:14px;background:transparent;color:var(--muted);font-size:14px;font-weight:650;box-shadow:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.vault-section.active{color:var(--bg)}
+.vault-section.active svg{color:var(--yellow)}
+:root[data-theme=dark] .vault-section.active svg{color:var(--bg)}
+.vault-section:focus-visible{outline-offset:-3px}
+@media(prefers-reduced-motion:no-preference){
+ .vault-sections::before{transition:transform 200ms cubic-bezier(.2,.75,.25,1)}
+ .vault-section,.vault-section svg{transition:color 150ms ease-out}
+}
 .resource-vault{min-width:0}
 .resource-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:8px 0 14px}
 .resource-toolbar h1{font-size:clamp(1.3rem,3vw,1.8rem);letter-spacing:-.04em;margin:0}
@@ -1013,16 +1022,9 @@ input[type=checkbox],input[type=range]{accent-color:#9473ed}
  .classic-header .top-actions .icon-btn:active{background:var(--soft);transform:none;box-shadow:none}
  .desktop-vault-sections{display:none}
  .classic-header .mobile-vault-sections{
-  grid-area:sections;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;
-  margin:0;padding:0;width:100%;max-width:none;height:50px;overflow:hidden;align-items:stretch;
-  border:1.5px solid var(--border);border-radius:11px;background:var(--surface)
+  grid-area:sections;display:grid;margin:0;width:100%;max-width:none;height:52px
  }
- .classic-header .mobile-vault-sections .vault-section{
-  border:0;border-radius:0;box-shadow:none;min-width:0;min-height:44px;height:100%;margin:0;
-  font-size:13px;gap:6px;background:transparent;color:var(--muted)
- }
- .classic-header .mobile-vault-sections .vault-section.active{background:var(--yellow);color:#111}
- .classic-header .mobile-vault-sections .vault-section:focus-visible{outline-offset:-4px}
+ .classic-header .mobile-vault-sections .vault-section{font-size:13px;gap:7px}
  .classic-header .search.classic-search{
   grid-area:search;order:initial;min-width:0;width:100%;max-width:none;margin:0;
   min-height:44px;border:1.5px solid var(--border);border-radius:12px;padding:0 11px
@@ -1161,9 +1163,9 @@ input[type=checkbox],input[type=range]{accent-color:#9473ed}
  .prompt-grid .card-title{min-height:44px}
  .prompt-grid .card-actions .btn{min-height:44px}
  .prompt-grid .card-actions .card-favorite{width:44px;flex:0 0 44px;min-height:44px}
- .classic-header{grid-template-rows:44px 50px 44px}
+ .classic-header{grid-template-rows:44px 52px 44px}
  .classic-header .top-actions .icon-btn{width:44px;height:44px;min-height:44px;flex-basis:44px}
- .selection-bar{top:calc(166px + env(safe-area-inset-top,0px))}
+ .selection-bar{top:calc(168px + env(safe-area-inset-top,0px))}
 }
 @media(prefers-reduced-motion:no-preference){
  .dialog[open][data-closing="true"]{animation:vault-dialog-out 140ms ease-in both}
@@ -1172,7 +1174,6 @@ input[type=checkbox],input[type=range]{accent-color:#9473ed}
  @keyframes vault-backdrop-out{from{opacity:1}to{opacity:0}}
  .library,.resource-vault{animation:vault-section-in 170ms ease-out}
  @keyframes vault-section-in{from{opacity:.8}to{opacity:1}}
- .vault-section{transition:background-color 150ms ease-out,color 150ms ease-out}
  .disclosure-chevron{transition:transform 150ms ease-out}
  .resource-favorite[aria-busy="true"] svg{animation:studio-favorite 150ms var(--motion-out)}
  .ai-spinner{animation:vault-spin 800ms linear infinite}
