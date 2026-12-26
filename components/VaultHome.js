@@ -223,23 +223,26 @@ export default function VaultHome({initialUnlocked}){
  galleryHandlers.current={pressStart,pressMove,pressEnd,quick:setQuick,open:cardOpen,copy,favorite:toggleFavorite,select:toggleSelect,restore:p=>action(p,'restore')};
  const activeFilterCount=Object.values(filters).filter(Boolean).length;
  const clearFilters=()=>{setSearch('');setDebounced('');setFilters({...EMPTY_FILTERS});setPage(0);};
+ const sectionNavigation=className=><nav className={'vault-sections '+className} aria-label="Vault sections"><button className={'vault-section '+(section==='prompts'?'active':'')} aria-pressed={section==='prompts'} onClick={()=>{setSection('prompts');window.scrollTo(0,0);}}><MobileIcon name="grid" size={17}/> Prompts</button><button className={'vault-section '+(section==='resources'?'active':'')} aria-pressed={section==='resources'} onClick={()=>{setSection('resources');window.scrollTo(0,0);}}><MobileIcon name="file" size={17}/> Resources</button></nav>;
  const themeButton=<button className="btn icon-btn" aria-label={'Switch to '+(theme==='light'?'dark':'light')+' theme'} onClick={()=>setTheme(t=>t==='light'?'dark':'light')}><MobileIcon name={theme==='light'?'moon':'sun'} size={19}/></button>;
  if(session==='locked')return <main className="lock-screen"><div className="lock-tools">{themeButton}</div><section className="lock-card"><div className="brand-mark large"><img src="/logo.png" alt="Prompt Vault"/></div><h1>Prompt Vault</h1><p>Your private prompt library.<br/>Enter passcode to jump in.</p><form onSubmit={unlock}><label>Secret passcode<input type="password" autoComplete="current-password" autoFocus required value={pass} onChange={e=>setPass(e.target.value)} placeholder="Enter your passcode"/></label><label className="check"><input type="checkbox" checked={remember} onChange={e=>setRemember(e.target.checked)}/> Keep unlocked for up to 7 days</label><button className="btn primary block" disabled={busy}>{busy?'Unlocking…':'Unlock vault →'}</button>{message&&<p role="alert" className="notice error">{message}</p>}</form><p className="small">Your passcode stays off browser storage.</p></section>{toast&&<div className="toast" role="status">{toast}</div>}</main>;
  return <main className="shell" onTouchStart={pullStart} onTouchMove={pullMove} onTouchEnd={pullEnd} onTouchCancel={()=>{pull.current=null;setPullDistance(0);}}>
   {pullDistance>20&&<div className="pull-indicator" role="status">{pullDistance>=64?'Release to refresh':'Pull to refresh'}</div>}
-  <header className="topbar classic-header">
+  <header className={'topbar classic-header '+(section==='resources'?'resource-header':'prompt-header')}>
    <div className="brand"><div className="brand-mark"><img src="/logo.png" alt=""/></div><div><strong>Prompt Vault</strong><small>{section==='resources'?'Resource Vault':loading?'Loading…':total+' '+(total===1?'prompt':'prompts')}</small></div></div>
    <label className="search classic-search"><MobileIcon name="search" size={19}/><input aria-label={section==='resources'?'Search resources':'Search prompts, tags and tools'} ref={searchRef} value={section==='resources'?resourceSearch:search} onChange={e=>section==='resources'?setResourceSearch(e.target.value):setSearch(e.target.value)} placeholder={section==='resources'?'Search links, notes, tags…':'Search prompts, tags, tools…'}/>{(section==='resources'?resourceSearch:search)?<button type="button" className="tiny classic-search-clear" aria-label="Clear search" onClick={()=>{section==='resources'?setResourceSearch(''):setSearch('');searchRef.current?.focus();}}>×</button>:<span className="classic-kbd">/</span>}</label>
    <div className="top-actions">
     {section==='prompts'&&<button className="btn icon-btn classic-random" onClick={randomPrompt} aria-label="Surprise me" title="Open random prompt">🎲</button>}
     <button className="btn classic-backup" onClick={()=>{setBackup(true);setProgress('');}}>Backup</button>
-    <button className="btn icon-btn" onClick={()=>setMobilePanel('settings')} aria-label="Settings"><MobileIcon name="settings" size={19}/></button>
+    <button className="btn icon-btn" onClick={()=>setMobilePanel('settings')} aria-label="Settings"><MobileIcon name="gear" size={20}/></button>
     <button className="btn icon-btn" aria-label="Lock vault" disabled={busy} onClick={lock}><MobileIcon name="lock" size={19}/></button>
     {section==='prompts'&&<button className="btn primary desktop-add" onClick={openEditor}>+ Add Prompt</button>}
    </div>
+   {sectionNavigation('mobile-vault-sections')}
+   {section==='prompts'&&<button className="btn icon-btn mobile-search-filter" onClick={openFilters} aria-label="Filters and layout" title="Filters and layout"><MobileIcon name="settings" size={21}/>{activeFilterCount>0&&<b className="filter-count">{activeFilterCount}</b>}</button>}
   </header>
   <div className="workspace classic-workspace">
-   <nav className="vault-sections" aria-label="Vault sections"><button className={'vault-section '+(section==='prompts'?'active':'')} aria-pressed={section==='prompts'} onClick={()=>{setSection('prompts');window.scrollTo(0,0);}}><MobileIcon name="grid" size={17}/> Prompts</button><button className={'vault-section '+(section==='resources'?'active':'')} aria-pressed={section==='resources'} onClick={()=>{setSection('resources');window.scrollTo(0,0);}}><MobileIcon name="file" size={17}/> Resources</button></nav>
+   {sectionNavigation('desktop-vault-sections')}
    {section==='resources'?<ResourceVault backupRefresh={refresh} search={resourceSearch} shared={sharedResource} onConsumeShare={()=>setSharedResource(null)} notify={notify} onError={handleError} onOpenPrompt={open}/>:<section className="library">
     <h1 className="visually-hidden">{folder!==null?folder||'Unfiled':TABS.find(t=>t[0]===tab)?.[1]}</h1>
     <div className="classic-controls">
