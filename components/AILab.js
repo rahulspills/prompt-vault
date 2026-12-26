@@ -7,7 +7,7 @@ import {MobileIcon} from './MobileNav';
 
 let localCooldownUntil=0;
 function readFile(file){return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=()=>reject(Error('Could not read image.'));r.readAsDataURL(file);});}
-export default function AILab({onClose,onError,onApply,initialText='',initialTask='improve',allowedTasks}){
+export default function AILab({onClose,onError,onApply,initialText='',initialTask='improve',allowedTasks,dialogTitle='AI Lab',applyLabel='Use in draft',applyConfirmation='Use this suggestion in the current draft? It will not be saved until you save the editor.'}){
  const tasks=allowedTasks||Object.keys(AI_TASKS);
  const [task,setTask]=useState(tasks.includes(initialTask)?initialTask:tasks[0]),[text,setText]=useState(initialText.length>MAX_AI_TEXT?'':initialText),[image,setImage]=useState(null),[consent,setConsent]=useState(false);
  const [enabled,setEnabled]=useState(null),[checking,setChecking]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[result,setResult]=useState(null),[copied,setCopied]=useState(false),[cooldown,setCooldown]=useState(()=>Math.max(0,Math.ceil((localCooldownUntil-Date.now())/1000)));
@@ -31,14 +31,14 @@ export default function AILab({onClose,onError,onApply,initialText='',initialTas
  }
  function cancel(){controller.current?.abort();setBusy(false);setConsent(false);setError('Request canceled. NVIDIA may already have received the input.');}
  async function copy(){try{await navigator.clipboard.writeText(result.output);setCopied(true);}catch{setError('Clipboard unavailable. Select the result and copy manually.');}}
- function apply(){if(!result||!onApply||!result.target)return;if(window.confirm('Use this suggestion in the current draft? It will not be saved until you save the editor.')){onApply(result.target,result.output);onClose();}}
- return <Dialog title="AI Lab" kind="panel" wide onClose={onClose}>
+ function apply(){if(!result||!onApply||!result.target)return;if(window.confirm(applyConfirmation)){onApply(result.target,result.output);onClose();}}
+ return <Dialog title={dialogTitle} kind="panel" wide onClose={onClose}>
  <div className="mobile-panel ai-lab">
   <div className="ai-lab-intro"><span className="tag">Experimental · NVIDIA</span><strong>Nemotron 3.5 Super VL</strong><p className="small">Testing and evaluation only. No paid provider fallback. Do not send confidential information, private images, credentials or personal data.</p></div>
   {checking?<p role="status">Checking availability…</p>:enabled===false?<div className="notice">AI Lab is disabled. Add your testing key and enable the lab in Vercel, then redeploy.</div>:null}
   {initialText.length>MAX_AI_TEXT&&<p className="small">The draft exceeds the AI input limit. Paste only a non-confidential excerpt.</p>}
   <form className="mobile-panel ai-lab-form" onSubmit={run}>
-   <label>Task<select value={task} disabled={busy} onChange={e=>{setTask(e.target.value);setImage(null);reset();}}>{tasks.map(id=><option key={id} value={id}>{AI_TASKS[id].label}{id==='image'?' — May not work':''}</option>)}</select></label>
+   {tasks.length>1&&<label>Task<select value={task} disabled={busy} onChange={e=>{setTask(e.target.value);setImage(null);reset();}}>{tasks.map(id=><option key={id} value={id}>{AI_TASKS[id].label}{id==='image'?' — May not work':''}</option>)}</select></label>}
    <label>{task==='image'?'Optional context':'Text to send to NVIDIA'}<textarea rows={6} value={text} disabled={busy} maxLength={MAX_AI_TEXT} onChange={e=>{setText(e.target.value);reset();}} placeholder={task==='image'?'Optional non-confidential notes':'Paste or type non-confidential sample text…'}/><small>{text.length.toLocaleString()} / {MAX_AI_TEXT.toLocaleString()} characters</small></label>
    {task==='image'&&<p className="notice" role="status">NVIDIA vision may be temporarily unavailable. Image to Prompt may fail with HTTP 503 while NVIDIA resolves the issue. You can still try it.</p>}
    {task==='image'&&<fieldset><legend>Choose a sample image</legend><input aria-label="Sample image" type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={pick}/>{image&&<div className="ai-image-row"><img src={image.value} alt="Selected sample image"/><span>{image.name}</span><button type="button" className="btn" disabled={busy} onClick={()=>{setImage(null);reset();}}>Remove</button></div>}<p className="small">JPG, PNG or WebP · up to 1.5 MB. Metadata is stripped before sending to NVIDIA.</p></fieldset>}
@@ -47,6 +47,6 @@ export default function AILab({onClose,onError,onApply,initialText='',initialTas
   </form>
   {busy&&<p role="status" className="small">Waiting for NVIDIA…</p>}
   {error&&<p role="alert" className="notice error">{error}</p>}
-  {result&&<section className="ai-result"><h3>Suggestion</h3>{result.truncated&&<p className="small">The answer reached its output limit. Review before using.</p>}<div className="ai-result-text">{result.output}</div>{(result.usage?.input!=null||result.usage?.output!=null)&&<p className="small">Tokens: {result.usage.input??'—'} input · {result.usage.output??'—'} output</p>}<div className="resource-actions"><button className="btn" onClick={copy}><MobileIcon name="copy" size={16}/> {copied?'Copied ✓':'Copy'}</button>{onApply&&result.target&&<button className="btn primary" onClick={apply}>Use in draft</button>}</div></section>}
+  {result&&<section className="ai-result"><h3>Suggestion</h3>{result.truncated&&<p className="small">The answer reached its output limit. Review before using.</p>}<div className="ai-result-text">{result.output}</div>{(result.usage?.input!=null||result.usage?.output!=null)&&<p className="small">Tokens: {result.usage.input??'—'} input · {result.usage.output??'—'} output</p>}<div className="resource-actions"><button className="btn" onClick={copy}><MobileIcon name="copy" size={16}/> {copied?'Copied ✓':'Copy'}</button>{onApply&&result.target&&<button className="btn primary" onClick={apply}>{applyLabel}</button>}</div></section>}
  </div></Dialog>;
 }
