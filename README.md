@@ -53,3 +53,12 @@ The phone layout includes a bottom navigation bar, category chips, persistent on
 - Restrained Neo-Brutalist light/dark themes, compact text-only rows, full-image tiles, thinner borders and mobile-first navigation. The original logo, features, sort order and stored data are retained.
 - The gallery signs existing private thumbnail URLs in a single authenticated request per page (five-minute expiry); links are held in memory only. Missing or expired thumbnails fall back to the protected media route, which generates thumbnails lazily when available. The first visit to an ungenerated image can still take longer.
 - Memoized cards, stable callbacks, offscreen rendering containment for longer feeds, fewer touch-move state updates, smaller thumbnail strips, and instant prompt-detail summaries while full history loads. No public caching of private prompts or new paid service.
+
+
+### Resource Vault
+
+The **Resources** tab saves HTTP(S) links, notes, categories, tags, up to five private image attachments, favorites and optional links to saved prompts. Link-only entries default to the website hostname; previews are generated locally (no third-party metadata request). Exact normalized duplicate URLs are checked before saving. Resource Trash is separate from prompt Trash.
+
+Resources use the existing prompts table in a reserved collection namespace (`~pv-resource-71f4-v1~/`), excluded from normal prompt lists and folder moves. The existing passcode, storage cleanup protection, complete backups and restore include resource rows and their attachments. No additional migration, service, dependency or API key is required. Backups should be restored with this version or newer for the separate resource UI; older app versions may show these rows as ordinary prompts.
+
+The installed web app advertises a text/link Web Share Target on compatible browsers (such as Android Chrome). Shared text is placed in a local, temporary editor draft and requires confirmation before saving; it is not automatically uploaded. Older installations may need an app refresh or reinstall to register the new share target. The normal Add Resource editor always works without installing the app.
