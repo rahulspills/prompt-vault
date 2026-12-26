@@ -944,3 +944,7 @@ input[type=checkbox],input[type=range]{accent-color:#9473ed}
  .classic-pill,.classic-fab{transition:transform 90ms cubic-bezier(.2,.75,.25,1)}
  .classic-pill:active{transform:translate(1px,1px)}
 }
+
+/* Native mobile tap feedback must never paint the clickable card body. */
+.prompt-grid .card,.prompt-grid .card *{-webkit-tap-highlight-color:transparent}
+.prompt-grid .card-actions,.prompt-grid .card-more{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
