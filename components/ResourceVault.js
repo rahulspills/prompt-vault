@@ -7,14 +7,23 @@ import {MobileIcon} from './MobileNav';
 import {request,send,upload,imagesOf,mediaSrc} from '../lib/client.mjs';
 import {prepareImage} from '../lib/image-compression.mjs';
 import {resourceInfo,resourceCategory,RESOURCE_PREFIX,normalizedResourceUrl} from '../lib/resources.mjs';
+import {RESOURCE_AI_TASKS,resourceAiInput} from '../lib/ai-lab.mjs';
 
 const endpoint='/api/prompts?resource=1';
 const recordUrl=id=>'/api/prompts/'+encodeURIComponent(id)+'?resource=1';
 const host=value=>{try{return new URL(value).hostname;}catch{return '';}};
 
-function ResourceEditor({record,shared,categories,onClose,onSaved,onError}){
- const info=record?resourceInfo(record):{}, [title,setTitle]=useState(record?.title||shared?.title||''),[url,setUrl]=useState(record?.video_url||shared?.url||''),[notes,setNotes]=useState(info.notes||shared?.text||''),[category,setCategory]=useState(record?resourceCategory(record.collection):''),[tags,setTags]=useState((record?.tags||[]).join(', ')),[linked,setLinked]=useState(info.linkedPrompt||null);
- const [images,setImages]=useState(record?imagesOf(record):[]),[files,setFiles]=useState([]),[compress,setCompress]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[linkSearch,setLinkSearch]=useState(''),[picks,setPicks]=useState(null),[aiLab,setAiLab]=useState(false);
+function resourcePatch(target,value){
+ if(target==='metadata')return { ...(typeof value.title==='string'?{title:value.title.slice(0,250)}:{}),...(Array.isArray(value.tags)?{tags:value.tags.join(', ')}:{}),...(typeof value.category==='string'?{category:value.category.slice(0,120)}:{})};
+ if(target==='title')return {title:value.slice(0,250)};
+ if(target==='tags')return {tags:value.split(',').map(t=>t.trim().slice(0,80)).filter(Boolean).slice(0,25).join(', ')};
+ if(target==='category')return {category:value.slice(0,120)};
+ if(target==='notes')return {notes:value.slice(0,50000)};
+ return {};
+}
+function ResourceEditor({record,shared,aiPatch={},categories,onClose,onSaved,onError}){
+ const info=record?resourceInfo(record):{}, [title,setTitle]=useState(aiPatch.title??record?.title??shared?.title??''),[url,setUrl]=useState(record?.video_url||shared?.url||''),[notes,setNotes]=useState(aiPatch.notes??info.notes??shared?.text??''),[category,setCategory]=useState(aiPatch.category??(record?resourceCategory(record.collection):'')),[tags,setTags]=useState(aiPatch.tags??(record?.tags||[]).join(', ')),[linked,setLinked]=useState(info.linkedPrompt||null);
+ const [images,setImages]=useState(record?imagesOf(record):[]),[files,setFiles]=useState([]),[compress,setCompress]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[linkSearch,setLinkSearch]=useState(''),[picks,setPicks]=useState(null),[aiLab,setAiLab]=useState(null);
  const live=useRef(true),controller=useRef(null);
  useEffect(()=>{live.current=true;return()=>{live.current=false;controller.current?.abort();};},[]);
  async function findPrompts(){
@@ -40,7 +49,7 @@ function ResourceEditor({record,shared,categories,onClose,onSaved,onError}){
  <label>Link (optional)<input type="url" inputMode="url" value={url} onChange={e=>setUrl(e.target.value)} placeholder="https://…" maxLength={2048}/></label>
  <label>Title<input value={title} onChange={e=>setTitle(e.target.value)} placeholder={host(url)||'Name your resource'} maxLength={250}/></label>
  <label>Notes<textarea rows={5} value={notes} onChange={e=>setNotes(e.target.value)} placeholder="What is useful about this?" maxLength={50000}/></label>
- <button className="btn ai-editor-btn" type="button" disabled={busy} onClick={()=>setAiLab(true)}>✦ AI suggestions (testing)</button>
+ <section className="editor-ai-tools" aria-label="Resource AI tools"><div className="editor-ai-heading"><strong>✦ Resource AI</strong><small>NVIDIA · testing</small></div><div className="resource-ai-actions"><button className="btn" type="button" disabled={busy} onClick={()=>setAiLab('resourcefill')}>Smart Fill</button><button className="btn" type="button" disabled={busy} onClick={()=>setAiLab('summary')}>Summarize</button><button className="btn" type="button" disabled={busy} onClick={()=>setAiLab('all')}>More AI</button></div></section>
  <label>Category<input value={category} onChange={e=>setCategory(e.target.value)} list="resource-categories" placeholder="AI tools, learning, ideas…" maxLength={120}/></label>
  <datalist id="resource-categories">{categories.map(c=><option key={c.name} value={c.name}/>)}</datalist>
  <label>Tags<input value={tags} onChange={e=>setTags(e.target.value)} placeholder="Free, AI, tutorial (comma separated)" maxLength={2000}/></label>
@@ -52,11 +61,11 @@ function ResourceEditor({record,shared,categories,onClose,onSaved,onError}){
  <fieldset><legend>Link to a saved prompt (optional)</legend>{linked?<div className="resource-file"><span>{linked.title}</span><button type="button" className="btn" onClick={()=>setLinked(null)}>Remove</button></div>:<><div className="resource-lookup"><input aria-label="Find a saved prompt" value={linkSearch} onChange={e=>setLinkSearch(e.target.value)} placeholder="Search saved prompts"/><button className="btn" type="button" onClick={findPrompts}>Find</button></div>{picks&&<div className="resource-picks">{picks.length?picks.map(p=><button key={p.id} type="button" className="panel-row" onClick={()=>{setLinked({id:String(p.import_key||p.id),title:p.title});setPicks(null);}}>{p.title}</button>):<p className="small">No matching prompts.</p>}</div>}</>}</fieldset>
  {error&&<p className="notice error" role="alert">{error}</p>}
  <button type="submit" className="btn primary block" disabled={busy}>{busy?'Saving…':'Save resource'}</button>
- </form>{aiLab&&<AILab initialText={notes} initialTask="summary" allowedTasks={['title','tags','category','summary']} onClose={()=>setAiLab(false)} onError={onError} onApply={(target,value)=>{if(target==='title')setTitle(value.slice(0,250));else if(target==='tags')setTags(value.split(',').map(t=>t.trim().slice(0,80)).filter(Boolean).slice(0,25).join(', '));else if(target==='category')setCategory(value.slice(0,120));else if(target==='notes')setNotes(value);}}/>}</Dialog>;
+ </form>{aiLab&&<AILab initialText={resourceAiInput({title,notes,url})} initialTask={aiLab==='all'?'resourceorganize':aiLab} allowedTasks={aiLab==='all'?RESOURCE_AI_TASKS:[aiLab]} resourceMode dialogTitle={aiLab==='resourcefill'?'Resource Smart Fill':aiLab==='summary'?'Summarize notes':'Resource AI'} onClose={()=>setAiLab(null)} onError={onError} onApply={(target,value)=>{const patch=resourcePatch(target,value);if(patch.title!==undefined)setTitle(patch.title);if(patch.tags!==undefined)setTags(patch.tags);if(patch.category!==undefined)setCategory(patch.category);if(patch.notes!==undefined)setNotes(patch.notes);}}/>}</Dialog>;
 }
 
 export default function ResourceVault({backupRefresh,search,shared,onConsumeShare,notify,onError,onOpenPrompt}){
- const [items,setItems]=useState([]),[categories,setCategories]=useState([]),[mode,setMode]=useState('all'),[category,setCategory]=useState(''),[query,setQuery]=useState(search),[page,setPage]=useState(0),[total,setTotal]=useState(0),[reload,setReload]=useState(0),[loading,setLoading]=useState(true),[error,setError]=useState(''),[editor,setEditor]=useState(null),[detail,setDetail]=useState(null),[pending,setPending]=useState(new Set());
+ const [items,setItems]=useState([]),[categories,setCategories]=useState([]),[mode,setMode]=useState('all'),[category,setCategory]=useState(''),[query,setQuery]=useState(search),[page,setPage]=useState(0),[total,setTotal]=useState(0),[reload,setReload]=useState(0),[loading,setLoading]=useState(true),[error,setError]=useState(''),[editor,setEditor]=useState(null),[detail,setDetail]=useState(null),[resourceAI,setResourceAI]=useState(null),[pending,setPending]=useState(new Set());
  const active=useRef(true),inflight=useRef(new Set()),handler=useRef({notify,onError,onOpenPrompt});handler.current={notify,onError,onOpenPrompt};
  useEffect(()=>{active.current=true;return()=>{active.current=false;};},[]);
  useEffect(()=>{const t=setTimeout(()=>{setQuery(search);setPage(0);},250);return()=>clearTimeout(t);},[search]);
@@ -90,7 +99,7 @@ export default function ResourceVault({backupRefresh,search,shared,onConsumeShar
  async function openLinked(link){try{const p=await request('/api/prompts/'+encodeURIComponent(link.id)+'?lookup=1');if(active.current){setDetail(null);handler.current.onOpenPrompt(p);}}catch(e){if(active.current)handler.current.onError(e.status===404?Error('The linked prompt is missing or in Trash.'):e);}}
  function buttons(row){const info=resourceInfo(row),disabled=pending.has(row.id);return row.deleted_at?<><button className="btn primary" disabled={disabled} onClick={()=>action(row,'restore')}>Restore</button><button className="btn danger" disabled={disabled} onClick={()=>action(row,'purge')}>Delete forever</button></>:<>{row.video_url&&<a className="btn resource-link" href={row.video_url} target="_blank" rel="noopener noreferrer"><MobileIcon name="external" size={16}/> Open link</a>}{(row.video_url||info.notes)&&<button className="btn" onClick={()=>copy(row.video_url||info.notes)}><MobileIcon name="copy" size={16}/> Copy</button>}<button className={'btn icon-btn '+(row.is_favorite?'favorite':'')} aria-label={row.is_favorite?'Remove resource favorite':'Favorite resource'} aria-pressed={row.is_favorite} disabled={disabled} onClick={()=>favorite(row)}><MobileIcon name="favorite" size={19}/></button></>;}
  return <section className="resource-vault" aria-label="Resource Vault">
-  <div className="resource-toolbar"><h1>Resources <small>{loading?'':total}</small></h1><button className="btn primary" onClick={()=>setEditor({})}>+ Add resource</button></div>
+  <div className="resource-toolbar"><h1>Resources <small>{loading?'':total}</small></h1><div className="resource-toolbar-actions"><button className="btn resource-ai-entry" onClick={()=>setResourceAI({})}>✦ AI Tools</button><button className="btn primary" onClick={()=>setEditor({})}>+ Add resource</button></div></div>
   <div className="resource-filters"><select aria-label="Filter resources" value={mode} onChange={e=>changeMode(e.target.value)}><option value="all">All resources</option><option value="favorite">★ Favorites</option><option value="trash">Trash</option></select><select aria-label="Resource category" disabled={mode==='trash'} value={category} onChange={e=>{setCategory(e.target.value);setPage(0);}}><option value="">All categories</option>{categories.map(c=><option key={c.name} value={c.name}>{c.name}</option>)}</select></div>
   {error&&<div className="notice error" role="alert">{error} <button className="btn" onClick={refresh}>Retry</button></div>}
   {loading&&!page?<p role="status" className="notice">Loading resources…</p>:!items.length&&!error?<div className="empty"><div className="empty-icon"><MobileIcon name="file"/></div><h2>{mode==='trash'?'Resource Trash is empty':mode==='favorite'?'No resource favorites':query?'No matching resources':'Save something useful'}</h2><p>{mode==='all'&&!query?'Links, notes, images and useful information, all in one place.':''}</p>{mode==='all'&&<button className="btn primary" onClick={()=>setEditor({})}>Add resource</button>}</div>:<div className="resource-grid">{items.map(row=>{const info=resourceInfo(row),image=imagesOf(row)[0];return <article className="resource-card" key={row.id}><div className="resource-card-heading"><span className="resource-icon"><MobileIcon name={row.video_url?'external':image?'image':'file'}/></span><button className="resource-title" onClick={()=>setDetail(row)}><strong>{row.title}</strong><small>{host(row.video_url)||resourceCategory(row.collection)}</small></button><button className="btn icon-btn" aria-label={'View '+row.title} onClick={()=>setDetail(row)}><MobileIcon name="more" size={18}/></button></div>
@@ -107,8 +116,9 @@ export default function ResourceVault({backupRefresh,search,shared,onConsumeShar
    <div className="tags">{(detail.tags||[]).map(t=><span key={t} className="tag">{t}</span>)}</div>
    {resourceInfo(detail).linkedPrompt&&<button className="btn" onClick={()=>openLinked(resourceInfo(detail).linkedPrompt)}>Open linked prompt</button>}
    <div className="resource-actions">{buttons(detail)}</div>
-   {!detail.deleted_at&&<><button className="btn" onClick={()=>setEditor({record:detail})}>Edit resource</button><button className="btn danger" onClick={()=>action(detail,'trash')}>Move to Trash</button></>}
+   {!detail.deleted_at&&<><button className="btn resource-ai-entry" onClick={()=>setResourceAI({record:detail})}>✦ AI Tools</button><button className="btn" onClick={()=>setEditor({record:detail})}>Edit resource</button><button className="btn danger" onClick={()=>action(detail,'trash')}>Move to Trash</button></>}
   </div></Dialog>}
-  {editor&&<ResourceEditor record={editor.record} shared={editor.shared} categories={categories} onClose={()=>setEditor(null)} onError={onError} onSaved={saved=>{if(!editor.record)changeMode('all');setEditor(null);setDetail(null);refresh();notify('Resource saved');}}/>}
+  {resourceAI&&<AILab resourceMode dialogTitle="Resource AI" initialTask="resourcefill" allowedTasks={RESOURCE_AI_TASKS} initialText={resourceAI.record?resourceAiInput({title:resourceAI.record.title,notes:resourceInfo(resourceAI.record).notes,url:resourceAI.record.video_url||''}):''} onError={onError} onClose={()=>setResourceAI(null)} applyLabel="Use in resource draft" applyConfirmation="Use this suggestion in a resource draft? Nothing will be saved until you tap Save resource." onApply={(target,value,context)=>setEditor({record:resourceAI.record,aiPatch:{...(!resourceAI.record&&target!=='notes'?{notes:context.text}:{}),...resourcePatch(target,value)}})}/>}
+  {editor&&<ResourceEditor record={editor.record} shared={editor.shared} aiPatch={editor.aiPatch} categories={categories} onClose={()=>setEditor(null)} onError={onError} onSaved={saved=>{if(!editor.record)changeMode('all');setEditor(null);setDetail(null);refresh();notify('Resource saved');}}/>}
  </section>;
 }

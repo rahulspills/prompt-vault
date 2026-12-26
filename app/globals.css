@@ -1117,3 +1117,12 @@ input[type=checkbox],input[type=range]{accent-color:#9473ed}
 .ai-variation{display:grid;gap:8px;min-width:0;border:1.5px solid var(--border);border-radius:10px;padding:10px}
 .ai-variation .ai-result-text{max-height:40vh}
 .detail-ai-more{font-size:13px;min-height:44px;flex:1}
+
+/* Resource-specific AI stays compact and is only loaded on demand. */
+.resource-toolbar-actions{display:flex;gap:7px;align-items:center;flex:none}
+.resource-ai-entry{background:var(--lavender);color:#171322;white-space:nowrap}
+.resource-ai-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.resource-ai-actions .btn{min-height:42px;min-width:0;padding:6px 4px;font-size:12px;border-width:1.5px;box-shadow:none}
+.resource-ai-actions .btn:first-child{background:var(--lavender);color:#171322}
+@media(max-width:420px){.resource-toolbar{gap:6px}.resource-toolbar-actions{gap:6px}.resource-toolbar-actions .btn{font-size:12px;padding:6px 8px}.resource-toolbar h1{font-size:14px}}
+@media(max-width:340px){.resource-toolbar{flex-wrap:wrap}.resource-toolbar-actions{margin-left:auto}}
