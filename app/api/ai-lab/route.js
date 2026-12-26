@@ -1,6 +1,6 @@
 import { guard,json } from '../../../lib/auth';
-import { AI_ENDPOINT,AI_MODEL,labEnabled,validateLabInput,buildLabRequest,readLabResponse,retryDelay,MAX_AI_IMAGE } from '../../../lib/ai-lab.mjs';
-import sharp from 'sharp';
+import { AI_ENDPOINT,AI_MODEL,labEnabled,validateLabInput,buildLabRequest,readLabResponse,retryDelay,MAX_AI_IMAGE,providerError } from '../../../lib/ai-lab.mjs';
+import {prepareVisionImage} from '../../../lib/ai-image.mjs';
 export const dynamic='force-dynamic';
 export const runtime='nodejs';
 export const maxDuration=30;
@@ -27,12 +27,7 @@ export async function POST(req){
    if(input.image){
     const data=Buffer.from(input.image.slice(input.image.indexOf(',')+1),'base64');
     if(data.length>MAX_AI_IMAGE)throw Error('Image exceeds 1.5 MB.');
-    // Decode and re-encode to strip metadata, validate image bytes and bound vision resolution.
-    const pipeline=sharp(data,{limitInputPixels:16000000,failOn:'error'});
-    const meta=await pipeline.metadata();
-    if(!['jpeg','png','webp'].includes(meta.format)||meta.pages>1)throw Error('Use a single-frame JPG, PNG or WebP image.');
-    const scaled=await pipeline.rotate().resize({width:1200,height:1200,fit:'inside',withoutEnlargement:true}).flatten({background:'#ffffff'}).jpeg({quality:85}).toBuffer();
-    input.image='data:image/jpeg;base64,'+scaled.toString('base64');
+    input.image=await prepareVisionImage(data);
    }
   }catch(e){return json({error:e instanceof SyntaxError?'Invalid AI request.':input?.image?'Could not process this image. Choose a supported image under 1.5 MB.':String(e.message||'Invalid AI input.').slice(0,160)},400);}
   let response;
@@ -42,7 +37,7 @@ export async function POST(req){
    const seconds=retryDelay(response.headers.get('retry-after'));blockedUntil=Date.now()+seconds*1000;await response.body?.cancel().catch(()=>{});
    return json({error:'NVIDIA rate limit reached. No paid fallback will be used.',retryAfter:seconds},429,{'Retry-After':String(seconds)});
   }
-  if(!response.ok){await response.body?.cancel().catch(()=>{});return json({error:response.status===401||response.status===403?'NVIDIA rejected the key. Check its validity and testing access in Vercel.':response.status===402?'NVIDIA requires payment or access. The request stopped; no paid fallback was used.':'NVIDIA could not complete the request. Try again manually later.'},502);}
+  if(!response.ok){await response.body?.cancel().catch(()=>{});return json({error:providerError(response.status,input.task)},502);}
   try{return json({...readLabResponse(await response.json()),model:AI_MODEL});}
   catch{return json({error:'NVIDIA returned an empty or unexpected result. No automatic retry was made.'},502);}
  }finally{inFlight=false;}
