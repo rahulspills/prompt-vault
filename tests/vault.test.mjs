@@ -227,3 +227,65 @@ test('resource Smart Fill accepts only title, tags and category, not prompt meta
  assert.ok(RESOURCE_AI_TASKS.includes('resourceorganize')&&RESOURCE_AI_TASKS.includes('resourcepoints'));
  for(const task of RESOURCE_AI_TASKS){const payload=buildLabRequest(validateLabInput({task,text:'A note',consent:true}));assert.equal(payload.model,AI_MODEL);assert.equal(payload.stream,false);}
 });
+
+import {createKey} from '../lib/validation.mjs';
+import {request,sameGalleryOrder,networkMessage} from '../lib/client.mjs';
+import {downloadBackup,restoreBackup,readBackup,preflightBackup} from '../lib/backup.mjs';
+test('create request IDs are stable and restricted to generated UUIDs',()=>{
+ const id='12345678-1234-4abc-8abc-123456789abc';
+ assert.equal(createKey(id),'create_'+id);
+ assert.equal(createKey(id.toUpperCase()),createKey(id));
+ assert.throws(()=>createKey('legacy-id'),Invalid);
+ assert.throws(()=>createKey('12345678-1234-1abc-8abc-123456789abc'),Invalid);
+});
+test('Builder safely handles inherited object names, and same-view edits preserve list order',()=>{
+ assert.equal(fillPrompt('[constructor] {toString}',{}),'[constructor] {toString}');
+ assert.equal(fillPrompt('[constructor]',{constructor:'custom'}),'custom');
+ const prior={id:1,title:'A',prompt_text:'old',collection:'Folder',type:'image',tags:[],rating:1,is_favorite:false};
+ assert.equal(sameGalleryOrder(prior,{...prior,prompt_text:'new'}),true);
+ assert.equal(sameGalleryOrder(prior,{...prior,title:'Z'},{sort:'az'}),false);
+ assert.equal(sameGalleryOrder(prior,{...prior,title:'Z'},{query:'A'}),false);
+ assert.equal(sameGalleryOrder(prior,{...prior,collection:'Other'},{folder:'Folder'}),false);
+ assert.equal(sameGalleryOrder(prior,{...prior,is_favorite:true},{sort:'favorites'}),false);
+});
+test('network requests report connection errors, time out, and respect caller cancellation without retrying mutations',async()=>{
+ const original=globalThis.fetch;let calls=0;
+ try{
+  globalThis.fetch=async()=>{calls++;throw new TypeError('network');};
+  await assert.rejects(()=>request('/sample',{method:'POST'}),e=>e.name==='NetworkError'&&/Connection lost/.test(e.message));
+  assert.equal(calls,1);
+  globalThis.fetch=async(_url,{signal})=>new Promise((resolve,reject)=>{if(signal.aborted)reject(signal.reason);else signal.addEventListener('abort',()=>reject(signal.reason),{once:true});});
+  await assert.rejects(()=>request('/sample',{timeout:5}),e=>e.name==='TimeoutError'&&e.status===408);
+  const controller=new AbortController();const pending=request('/sample',{signal:controller.signal});controller.abort();
+  await assert.rejects(pending,e=>e.name==='AbortError');
+  assert.match(networkMessage(new TypeError('network')),/Connection lost/);
+ }finally{globalThis.fetch=original;}
+});
+test('backup round trip retains prompt, resource, revision and image; restore skips existing records and is resumable',async()=>{
+ const originalFetch=globalThis.fetch,originalReader=globalThis.FileReader;
+ const img=Uint8Array.from([137,80,78,71,13,10,26,10,0,0,0,0]);
+ const prompt={...base,id:'backup-prompt',title:'Image prompt',image_urls:['vault:sample.png'],versions:[{...base,image_urls:['vault:sample.png'],saved_at:'2026-12-01T00:00:00Z'}]};
+ const resource={...validateResource({title:'Reference',url:'https://example.com',notes:'Useful note',image_urls:['vault:sample.png'],linkedPrompt:{id:'backup-prompt',title:'Image prompt'}}),id:'backup-resource',deleted_at:'2026-12-15T00:00:00Z'};
+ const rows=[prompt,resource],chunks=[],writes=[];let stage='export',uploads=0;
+ try{
+  globalThis.FileReader=class{readAsDataURL(blob){blob.arrayBuffer().then(bytes=>{this.result='data:'+blob.type+';base64,'+Buffer.from(bytes).toString('base64');this.onload();});}};
+  globalThis.fetch=async(url,options={})=>{
+   if(url.startsWith('/api/prompts?backup=1'))return Response.json({items:stage==='export'?rows:stage==='restored'?rows:[prompt],total:stage==='export'||stage==='restored'?2:1});
+   if(url.startsWith('/api/media?'))return Response.json({url:'https://example.test/media'});
+   if(url==='https://example.test/media')return new Response(img,{headers:{'Content-Type':'image/png'}});
+   if(url==='/api/upload'){uploads++;return Response.json({url:'vault:restored.png'});}
+   if(url==='/api/prompts'&&options.method==='POST'){writes.push(JSON.parse(options.body));return Response.json({id:'restored-resource'});}
+   throw Error('Unexpected request '+url);
+  };
+  await downloadBackup(null,{createWritable:async()=>new WritableStream({write(chunk){chunks.push(chunk);}})});
+  const file=new File(chunks,'sample.pvbackup.gz');
+  const parsed=await readBackup(file);await preflightBackup(parsed);
+  assert.equal(parsed.prompts.length,2);assert.equal(Object.keys(parsed.assets).length,1);assert.equal(parsed.prompts[0].versions.length,1);
+  assert.equal(resourceInfo(parsed.prompts[1]).notes,'Useful note');
+  stage='restore';const restored=await restoreBackup(file);
+  assert.deepEqual(restored,{restored:1,skipped:1,failed:[]});assert.equal(uploads,1);assert.equal(writes[0].import_id,'backup-resource');assert.equal(writes[0].deleted_at,resource.deleted_at);assert.deepEqual(writes[0].image_urls,['vault:restored.png']);
+  stage='restored';assert.deepEqual(await restoreBackup(file),{restored:0,skipped:2,failed:[]});assert.equal(writes.length,1);
+  await assert.rejects(()=>preflightBackup({...parsed,assets:{}}),/missing/);
+  await assert.rejects(()=>preflightBackup({...parsed,prompts:[prompt,prompt]}),/duplicate/);
+ }finally{globalThis.fetch=originalFetch;globalThis.FileReader=originalReader;}
+});
