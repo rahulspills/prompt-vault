@@ -208,3 +208,22 @@ test('variations require exactly three distinct complete prompts and support fen
  assert.throws(()=>parseStructuredResult('variations',JSON.stringify({variations:list.slice(0,2)})),/three/);
  assert.throws(()=>parseStructuredResult('variations',JSON.stringify({variations:[list[0],list[0],list[1]]})),/distinct/);
 });
+
+import {RESOURCE_AI_TASKS,resourceAiInput} from '../lib/ai-lab.mjs';
+test('resource AI only pre-fills title, notes and source hostname, excluding private URL parts and attachments',()=>{
+ const text=resourceAiInput({title:'Useful link',notes:'Reference note',url:'https://example.com/private-path?secret=key#private',attachments:['private-image'],linkedPrompt:'private prompt'});
+ assert.match(text,/Title: Useful link/);
+ assert.match(text,/Source hostname \(not visited\): example\.com/);
+ assert.match(text,/Reference note/);
+ assert.doesNotMatch(text,/private|secret|key|image/);
+ assert.equal(resourceAiInput({url:'javascript:alert(1)'}),'');
+});
+test('resource Smart Fill accepts only title, tags and category, not prompt metadata, links or AI tool',()=>{
+ const record={title:'Useful resource',tags:['AI','reference'],category:'Learning',tool:'Gemini',url:'https://example.com'};
+ const response=readLabResponse({choices:[{message:{content:JSON.stringify(record)},finish_reason:'stop'}]},'resourcefill');
+ assert.deepEqual(response.structured,{title:record.title,tags:record.tags,category:record.category});
+ assert.doesNotMatch(response.output,/AI tool|https:/);
+ assert.throws(()=>parseStructuredResult('resourcefill',JSON.stringify({...record,category:'x'.repeat(121)})),/Invalid suggestion/);
+ assert.ok(RESOURCE_AI_TASKS.includes('resourceorganize')&&RESOURCE_AI_TASKS.includes('resourcepoints'));
+ for(const task of RESOURCE_AI_TASKS){const payload=buildLabRequest(validateLabInput({task,text:'A note',consent:true}));assert.equal(payload.model,AI_MODEL);assert.equal(payload.stream,false);}
+});
